@@ -1,0 +1,23 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # SBCL gate: linux amd64, darwin arm64, windows amd64 (canned matrix).
+  test:
+    uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
+    with:
+      system: ui-backend-tui
+
+  # SBCL gate: linux arm64. ci-base is amd64 only, so this job installs on the VM.
+  test-linux-arm64:
+    uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
+    with:
+      system: ui-backend-tui
+      os-json: '["ubuntu-24.04-arm"]'
+      ci-image: ""
