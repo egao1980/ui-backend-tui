@@ -1,2 +1,12 @@
 (defpackage #:ui-backend-tui/tests
-  (:use #:cl #:rove))
+  (:use #:cl #:rove)
+  (:local-nicknames (#:ui #:stack-ui)
+                    (#:uit #:ui-backend-tui)
+                    (#:headless #:stack-ui-headless)
+                    (#:gallery #:stack-ui-gallery)
+                    (#:canvas #:canvas-protocol)
+                    (#:tui #:tui-protocol)
+                    (#:tt #:tui-backend-terminal)
+                    (#:tp #:terminal-protocol)
+                    (#:logic #:logic-protocol)
+                    (#:optimize #:optimize-protocol)))
