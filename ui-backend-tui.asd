@@ -24,7 +24,13 @@
   :serial t
   :components ((:file "package")
                (:file "rules")
-               (:file "backend"))
+               (:file "backend")
+               (:file "mirror")
+               (:file "judge")
+               (:file "layout")
+               (:file "intents")
+               (:file "clock")
+               (:file "program"))
   :in-order-to ((test-op (test-op "ui-backend-tui/tests"))))
 
 (defsystem "ui-backend-tui/tests"
