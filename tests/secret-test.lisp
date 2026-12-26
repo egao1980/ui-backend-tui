@@ -209,7 +209,7 @@ the mark gone (:UNMARKED)."
     (let ((mark '(:secret t)) (s "zanzibar"))
       (ok (null (found s (shown (ui:window (ui:text s :key "t") :key "main" :title s :a11y mark))))
           "a window")
-      (ok (null (found s (shown (ui:window (list (ui:alert s :title s :buttons (list (cons s :b))
+      (ok (null (found s (shown (ui:window (list (ui:alert s :title s :buttons '(("Allow" . :b))
                                                              :key "a" :a11y mark))
                                            :key "main" :title "T"))))
           "an alert")
@@ -224,3 +224,28 @@ the mark gone (:UNMARKED)."
       (ok (null (found s (shown (ui:window (ui:text "x" :key "t") :key "main" :title "T")
                                 (ui:tray :icon s :tooltip s :key "tray" :a11y mark))))
           "a tray"))))
+
+(deftest the-button-labels-of-a-secret-alert ; #15
+  (flet ((run-with (alert-mark window-mark)
+           (start (static (ui:window
+                           (list (ui:alert "zanzibar" :title "open sesame"
+                                                      :buttons '(("Allow" . :a) ("Deny" . :d))
+                                                      :key "alert" :a11y alert-mark))
+                           :key "main" :title "T" :a11y window-mark))
+                  :cols 80 :rows 30)))
+    (testing "marked itself: the labels are told, title and message are not"
+      (let ((run (run-with '(:secret t) nil)))
+        (loop for (who rows) in (list (list "the person" (screen run)) (list "a capture" (capture run)))
+              do (ok (found "[ Allow ]" rows) who)
+                 (ok (found "[ Deny ]" rows) who)
+                 (ok (found (marks 8) rows) who)
+                 (ok (null (found "zanzibar" rows)) who)
+                 (ok (null (found "open sesame" rows)) who))))
+    (loop for (alert-mark what) in '((nil "below a secret container")
+                                     ((:secret t) "marked, and below a secret container"))
+          do (testing what
+               (let ((run (run-with alert-mark '(:secret t))))
+                 (dolist (rows (list (screen run) (capture run)))
+                   (ok (found (marks 8) rows) "it is drawn")
+                   (dolist (word '("Allow" "Deny" "zanzibar" "open sesame"))
+                     (ok (null (found word rows)) word))))))))
