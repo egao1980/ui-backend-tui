@@ -98,29 +98,6 @@ The box is recorded before what is inside it, so the inside is drawn over."
 (defun emit-box (x y w h &key title fill)
   (emit (box-function x y w h :title title :fill fill)))
 
-;;; ---- secrets (#11) ----
-;;;
-;;; A node marked :A11Y (:SECRET T) is drawn with marks for its text. The person
-;;; at the terminal sees one per character, the feedback of typing. A capture
-;;; goes to an agent, so it is laid out anew with a fixed number of marks: the
-;;; rows and the places of the neighbours say nothing of the length.
-
-(defparameter +mask+ #\•)
-
-(defparameter +captured-marks+ 8 "The marks a capture has for any secret text.")
-
-(defvar *mask-length* nil
-  "How many marks stand for a secret text; NIL: one per character.")
-
-(defun secret-p (native)
-  (getf (prop native :a11y) :secret))
-
-(defun shown (native text)
-  "TEXT of NATIVE as it is drawn: marks for a secret, its lines kept."
-  (cond ((not (secret-p native)) text)
-        (*mask-length* (make-string *mask-length* :initial-element +mask+))
-        (t (map 'string (lambda (char) (if (char= char #\Newline) char +mask+)) text))))
-
 (defun cursor-index (widget)
   "The character index of WIDGET's cursor in its whole text."
   (multiple-value-bind (row col) (tw:text-input-cursor widget)
@@ -271,16 +248,18 @@ text for the kinds that hug, the row for the others.")
   (face :button native))
 
 (defmethod face ((kind (eql :checkbox)) native)
-  (format nil "[~:[ ~;x~]]~@[ ~A~]" (prop native :checked) (prop native :label)))
+  (format nil "[~A]~@[ ~A~]"
+          (case (prop native :checked) ((nil) #\Space) (:hidden +mask+) (t #\x))
+          (prop native :label)))
 
 (defmethod face ((kind (eql :badge)) native)
-  (format nil "(~A)" (shown native (text-of (prop native :text)))))
+  (format nil "(~A)" (text-of (prop native :text))))
 
 (defun option-key (option) (if (consp option) (car option) option))
 (defun option-label (option) (text-of (if (consp option) (cdr option) option)))
 
 (defmethod face ((kind (eql :select-input)) native)
-  (let ((option (find (prop native :value) (prop native :options)
+  (let ((option (find (held native :value) (held native :options)
                       :key #'option-key :test #'equal)))
     (format nil "~@[~A: ~]‹ ~A ›" (prop native :label)
             (shown native (if option (option-label option) "")))))
@@ -360,7 +339,7 @@ text for the kinds that hug, the row for the others.")
               x y width (node-style backend native)))
 
 (defmethod place ((kind (eql :code-block)) backend native x y width)
-  (emit-lines (lines (shown native (text-of (prop native :text)))) x y width (node-style backend native)))
+  (emit-lines (lines (text-of (prop native :text))) x y width (node-style backend native)))
 
 ;;; ---- containers ----
 
@@ -534,7 +513,8 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
 (defmethod place ((kind (eql :menu-item)) backend native x y width)
   (let ((style (node-style backend native))
         (shortcut (prop native :shortcut)))
-    (emit-text x y (format nil "~:[  ~;✓ ~]~A" (prop native :checked) (menu-label native))
+    (emit-text x y (format nil "~:[  ~;✓ ~]~A" (not (member (prop native :checked) '(nil :hidden)))
+                           (menu-label native))
                style width)
     (when shortcut
       (let ((text (text-of shortcut)))
@@ -599,7 +579,7 @@ is X, Y; :ABOVE: its bottom right is X, Y."
 (defmethod place ((kind (eql :alert)) backend native x y width)
   (declare (ignore x y width))
   (let* ((cols (frame-cols *frame*))
-         (text (shown native (text-of (prop native :text))))
+         (text (text-of (prop native :text)))
          (w (min cols (max 30 (min (+ 4 (length text)) (- cols 8)))))
          (lines (wrap text (- w 4)))
          (h (+ (length lines) 4))
@@ -720,7 +700,8 @@ is X, Y; :ABOVE: its bottom right is X, Y."
                                 :window window))
              (*frame* frame)
              (*layer* :screen)
-             (*owner* nil))
+             (*owner* nil)
+             (*drawing* backend))
         (when window
           (place-window backend window))
         (place-trays backend)
@@ -819,7 +800,8 @@ on screen there; under a modal surface only that surface's own. Or NIL."
          (content (and (plusp (frame-content-rows frame))
                        (tui:sub-canvas canvas 0 top (frame-cols frame)
                                        (frame-content-rows frame))))
-         (dy (- (+ top (scroll backend frame)))))
+         (dy (- (+ top (scroll backend frame))))
+         (*drawing* backend))
     (tui:fill-rect canvas 0 0 (frame-cols frame) (frame-rows frame))
     (loop for (layer . function) in (frame-ops frame)
           when function

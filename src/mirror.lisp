@@ -21,9 +21,17 @@
   (values (gethash handle (b-natives backend))))
 
 (defun prop (native name &optional default)
-  "The value of prop NAME of NATIVE; DEFAULT when it has no such cell."
-  (let ((cell (assoc name (native-props native))))
-    (if cell (cdr cell) default)))
+  "The value of prop NAME of NATIVE; DEFAULT when it has no such cell. While a
+screen is laid out, as it may be drawn: marks for a secret (src/secrets.lisp)."
+  (let* ((cell (assoc name (native-props native)))
+         (value (if cell (cdr cell) default)))
+    (if *drawing* (drawn native name value) value)))
+
+(defun held (native name)
+  "The value of prop NAME of NATIVE itself, also while a screen is laid out: for
+a secret one only SHOWN may go to the screen."
+  (let ((*drawing* nil))
+    (prop native name)))
 
 (defun take-prop (native name value)
   "Echo: NATIVE's cell NAME takes VALUE, when it has that cell."
@@ -88,10 +96,10 @@ file chooser), made at its first use from the prop the text starts as."
       (setf (state native :widget)
             (make-instance 'tw:text-input
                            :prompt ""
-                           :placeholder (text-of (prop native :placeholder))
-                           :value (text-of (if (eq (kind-of native) :file-chooser)
-                                               (prop native :directory)
-                                               (prop native :value)))))))
+                           :placeholder (text-of (held native :placeholder))
+                           :value (text-of (held native (if (eq (kind-of native) :file-chooser)
+                                                            :directory
+                                                            :value)))))))
 
 (defun widget-text (native)
   (tw:text-input-value (widget native)))
