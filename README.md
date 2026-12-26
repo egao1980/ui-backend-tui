@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.1.1, implemented**. The whole contract suite passes (269 cases; the gallery
+Status: **0.2.1, implemented**. The whole contract suite passes (273 tests; the gallery
 probes: 7 of 7 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
@@ -47,6 +47,8 @@ and the tests under `tests/`.
 - **Secrets.** `:a11y (:secret t)` marks a node and everything below it (0.2.0).
   - The person at the terminal sees `•` for all text of such a node, one mark per character,
     and the caption of a field. A checkbox shows `[•]`, on or off.
+  - An alert marked itself shows its button labels, to the person and in a capture; its title
+    and message are marks (0.2.1). Below a secret container the labels are marks too.
   - `ui-capture` shows what `ui-tree` tells an agent of the node, and 8 marks for any other
     text. One entry stands for all pairs, rows, columns, tabs or buttons, so an agent learns
     neither the text nor its length nor how many there are.

@@ -1,9 +1,10 @@
 (defsystem "ui-backend-tui"
-  :version "0.2.0"
+  :version "0.2.1"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "ui-protocol" "0.14.0")
+  :depends-on (;; 0.15.0: UI-TOLD-PROP tells the button labels of an alert marked secret itself
+               (:version "ui-protocol" "0.15.0")
                ;; the node classes the mapping dispatches on, and KEY-CHORD
                (:version "canvas-protocol" "0.8.1")
                ;; the loop, the cell canvas, the input messages; its widgets
