@@ -44,12 +44,14 @@ and the tests under `tests/`.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
-- **Secrets (0.1.1, #11).** A node marked `:a11y (:secret t)` is drawn with `•` for its text:
-  fields, textareas, selects, badges, code blocks and alerts. The person at the terminal sees
-  one mark per character. `ui-capture` lays the screen out with 8 marks for any secret text,
-  so an agent learns neither the text nor its length. Nothing here copies a field to the
-  clipboard, and a selection made in the terminal itself holds the marks. `ui-tui-snapshot`
-  is the program's own view and has the values.
+- **Secrets.** `:a11y (:secret t)` marks a node and everything below it (0.2.0).
+  - The person at the terminal sees `•` for all text of such a node, one mark per character,
+    and the caption of a field. A checkbox shows `[•]`, on or off.
+  - `ui-capture` shows what `ui-tree` tells an agent of the node, and 8 marks for any other
+    text. One entry stands for all pairs, rows, columns, tabs or buttons, so an agent learns
+    neither the text nor its length nor how many there are.
+  - Nothing here copies a field to the clipboard, and a selection made in the terminal itself
+    holds the marks. `ui-tui-snapshot` is the program's own view and has the values.
 - The tests need no console on any OS: they run on the in-memory terminal of
   `tui-backend-terminal` and on a scripted terminal.
 
