@@ -98,14 +98,61 @@ The box is recorded before what is inside it, so the inside is drawn over."
 (defun emit-box (x y w h &key title fill)
   (emit (box-function x y w h :title title :fill fill)))
 
+;;; ---- secrets (#11) ----
+;;;
+;;; A node marked :A11Y (:SECRET T) is drawn with marks for its text. The person
+;;; at the terminal sees one per character, the feedback of typing. A capture
+;;; goes to an agent, so it is laid out anew with a fixed number of marks: the
+;;; rows and the places of the neighbours say nothing of the length.
+
+(defparameter +mask+ #\•)
+
+(defparameter +captured-marks+ 8 "The marks a capture has for any secret text.")
+
+(defvar *mask-length* nil
+  "How many marks stand for a secret text; NIL: one per character.")
+
+(defun secret-p (native)
+  (getf (prop native :a11y) :secret))
+
+(defun shown (native text)
+  "TEXT of NATIVE as it is drawn: marks for a secret, its lines kept."
+  (cond ((not (secret-p native)) text)
+        (*mask-length* (make-string *mask-length* :initial-element +mask+))
+        (t (map 'string (lambda (char) (if (char= char #\Newline) char +mask+)) text))))
+
+(defun cursor-index (widget)
+  "The character index of WIDGET's cursor in its whole text."
+  (multiple-value-bind (row col) (tw:text-input-cursor widget)
+    (loop for line in (tw:text-input-lines widget)
+          repeat row
+          sum (1+ (length line)) into before
+          finally (return (+ before col)))))
+
+(defun shown-widget (native)
+  "The text widget to draw NATIVE with: its own, or for a secret one that holds
+marks, its cursor at the same character."
+  (let ((widget (widget native)))
+    (if (not (secret-p native))
+        widget
+        (let* ((text (shown native (substitute #\Space #\Newline (widget-text native))))
+               (at (if *mask-length* (length text) (cursor-index widget)))
+               (marks (make-instance 'tw:text-input :prompt "" :value (subseq text at)
+                                                    :placeholder (tw:text-input-placeholder widget))))
+          ;; the cursor goes to the start, and stays behind what is inserted there
+          (setf (tw:widget-focused-p marks) t)
+          (tw:widget-update marks (tui:make-key-message :key :home))
+          (tw:text-input-insert marks (subseq text 0 at))
+          marks))))
+
 (defun emit-widget (backend native x y width)
   "Record NATIVE's text widget in WIDTH cells at X, Y."
-  (let ((widget (widget native))
-        (focused (focused-p backend native)))
+  (let ((focused (focused-p backend native)))
     (when (plusp width)
       (emit (lambda (canvas dy)
               (let ((y (+ y dy))
-                    (w (min width (- (tui:canvas-cols canvas) x))))
+                    (w (min width (- (tui:canvas-cols canvas) x)))
+                    (widget (shown-widget native)))
                 (when (and (>= y 0) (< y (tui:canvas-rows canvas)) (plusp w))
                   (setf (tw:widget-focused-p widget) focused)
                   (tw:widget-view widget (tui:sub-canvas canvas x y w 1)))))))))
@@ -227,7 +274,7 @@ text for the kinds that hug, the row for the others.")
   (format nil "[~:[ ~;x~]]~@[ ~A~]" (prop native :checked) (prop native :label)))
 
 (defmethod face ((kind (eql :badge)) native)
-  (format nil "(~A)" (text-of (prop native :text))))
+  (format nil "(~A)" (shown native (text-of (prop native :text)))))
 
 (defun option-key (option) (if (consp option) (car option) option))
 (defun option-label (option) (text-of (if (consp option) (cdr option) option)))
@@ -236,7 +283,7 @@ text for the kinds that hug, the row for the others.")
   (let ((option (find (prop native :value) (prop native :options)
                       :key #'option-key :test #'equal)))
     (format nil "~@[~A: ~]‹ ~A ›" (prop native :label)
-            (if option (option-label option) ""))))
+            (shown native (if option (option-label option) "")))))
 
 (defmethod place ((kind (eql :button)) backend native x y width)
   (hug backend native x y width))
@@ -265,7 +312,9 @@ text for the kinds that hug, the row for the others.")
 
 (defun field-width (native width)
   "A field hugs its text: the label, the value and the cursor's cell."
-  (max 1 (min width (+ (length (field-prefix native)) (length (widget-text native)) 1))))
+  (max 1 (min width (+ (length (field-prefix native))
+                       (length (shown native (widget-text native)))
+                       1))))
 
 (defmethod natural-width ((kind (eql :text-input)) backend native width)
   (declare (ignore backend))
@@ -291,7 +340,7 @@ text for the kinds that hug, the row for the others.")
 (defmethod place ((kind (eql :textarea)) backend native x y width)
   (let* ((label (prop native :label))
          (rows (max 1 (or (prop native :rows) 3)))
-         (lines (lines (widget-text native)))
+         (lines (lines (shown native (widget-text native))))
          (shown (last lines rows))
          (style (node-style backend native))
          (top (if label (1+ y) y)))
@@ -311,7 +360,7 @@ text for the kinds that hug, the row for the others.")
               x y width (node-style backend native)))
 
 (defmethod place ((kind (eql :code-block)) backend native x y width)
-  (emit-lines (lines (text-of (prop native :text))) x y width (node-style backend native)))
+  (emit-lines (lines (shown native (text-of (prop native :text)))) x y width (node-style backend native)))
 
 ;;; ---- containers ----
 
@@ -550,7 +599,7 @@ is X, Y; :ABOVE: its bottom right is X, Y."
 (defmethod place ((kind (eql :alert)) backend native x y width)
   (declare (ignore x y width))
   (let* ((cols (frame-cols *frame*))
-         (text (text-of (prop native :text)))
+         (text (shown native (text-of (prop native :text))))
          (w (min cols (max 30 (min (+ 4 (length text)) (- cols 8)))))
          (lines (wrap text (- w 4)))
          (h (+ (length lines) 4))
@@ -784,3 +833,11 @@ on screen there; under a modal surface only that surface's own. Or NIL."
   (let ((canvas (tui:make-canvas (b-cols backend) (b-rows backend))))
     (draw-screen backend canvas)
     (mapcar (lambda (line) (string-right-trim " " line)) (tui:canvas-lines canvas))))
+
+(defun call-with-capture-layout (backend thunk)
+  "Call THUNK with BACKEND's screen laid out and drawn as an agent may see it."
+  (let ((shown (frame backend))
+        (*mask-length* +captured-marks+))
+    (setf (b-frame backend) nil)
+    (unwind-protect (funcall thunk)
+      (setf (b-frame backend) shown))))

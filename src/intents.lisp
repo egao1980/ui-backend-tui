@@ -538,19 +538,23 @@ into a cell that exists.")
 
 (defmethod ui:backend-capture ((backend ui-tui-backend) handle)
   "The rows of HANDLE's rectangle that are on screen, as strings with the
-trailing blanks trimmed; NIL when none is."
-  (let* ((native (native backend handle))
-         (frame (frame backend))
-         (hit (and native (gethash handle (frame-rects frame)))))
-    (when hit
-      (multiple-value-bind (first end) (visible-rows backend frame hit)
-        (when (< first end)
-          (let ((lines (screen-lines backend))
-                (left (max 0 (hit-x hit)))
-                (right (+ (hit-x hit) (hit-w hit))))
-            (loop for row from first below end
-                  for line = (nth row lines)
-                  collect (string-right-trim
-                           " "
-                           (subseq line (min left (length line))
-                                   (min right (length line)))))))))))
+trailing blanks trimmed; NIL when none is. A secret text is a fixed number of
+marks, whatever its length."
+  (call-with-capture-layout
+   backend
+   (lambda ()
+     (let* ((native (native backend handle))
+            (frame (frame backend))
+            (hit (and native (gethash handle (frame-rects frame)))))
+       (when hit
+         (multiple-value-bind (first end) (visible-rows backend frame hit)
+           (when (< first end)
+             (let ((lines (screen-lines backend))
+                   (left (max 0 (hit-x hit)))
+                   (right (+ (hit-x hit) (hit-w hit))))
+               (loop for row from first below end
+                     for line = (nth row lines)
+                     collect (string-right-trim
+                              " "
+                              (subseq line (min left (length line))
+                                      (min right (length line)))))))))))))

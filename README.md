@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.1.0, implemented**. The whole contract suite passes (262 cases; the gallery
+Status: **0.1.1, implemented**. The whole contract suite passes (269 cases; the gallery
 probes: 7 of 7 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
@@ -44,6 +44,12 @@ and the tests under `tests/`.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **Secrets (0.1.1, #11).** A node marked `:a11y (:secret t)` is drawn with `•` for its text:
+  fields, textareas, selects, badges, code blocks and alerts. The person at the terminal sees
+  one mark per character. `ui-capture` lays the screen out with 8 marks for any secret text,
+  so an agent learns neither the text nor its length. Nothing here copies a field to the
+  clipboard, and a selection made in the terminal itself holds the marks. `ui-tui-snapshot`
+  is the program's own view and has the values.
 - The tests need no console on any OS: they run on the in-memory terminal of
   `tui-backend-terminal` and on a scripted terminal.
 
