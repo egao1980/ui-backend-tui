@@ -1,13 +1,14 @@
 (in-package #:ui-backend-tui)
 
-;;; What is drawn of a secret node (#11, #13).
+;;; What is drawn of a secret node (#11, #13, #15).
 ;;;
 ;;; A node is secret when it, or a node above it, is marked :A11Y (:SECRET T); the
-;;; run says so (UI:UI-NODE-SECRECY). The person at the terminal sees marks for its
-;;; text, one per character, the feedback of typing, and the caption of a field. A
-;;; capture goes to an agent, so it is laid out anew and shows what the agent is
-;;; told of the node (UI:UI-TOLD-PROP) and a fixed number of marks for the rest: the
-;;; rows and the places of the neighbours say nothing of the length.
+;;; run says so (UI:UI-NODE-SECRECY). The person at the terminal sees what an agent
+;;; is told of the node (UI:UI-TOLD-PROP: the button labels of an alert marked
+;;; itself), the caption of a field, and marks for the rest of its text, one per
+;;; character, the feedback of typing. A capture goes to an agent, so it is laid out
+;;; anew and shows what the agent is told and a fixed number of marks for the rest:
+;;; the rows and the places of the neighbours say nothing of the length.
 
 (defparameter +mask+ (code-char #x2022))
 
@@ -62,9 +63,9 @@ stands for any number of them."
         ;; on or off, the choice is not shown
         ((eq name :checked) :hidden)
         ((null value) nil)
-        ((if *mask-length*
-             (not (eq :redacted (ui:ui-told-prop (b-run *drawing*) (native-handle native)
-                                                 name value)))
-             (and (eq name :label) (member (kind-of native) +captioned-kinds+)))
+        ;; what an agent is told, the person sees too
+        ((not (eq :redacted (ui:ui-told-prop (b-run *drawing*) (native-handle native) name value)))
+         value)
+        ((and (not *mask-length*) (eq name :label) (member (kind-of native) +captioned-kinds+))
          value)
         (t (masked name value))))
