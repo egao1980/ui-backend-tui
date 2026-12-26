@@ -132,3 +132,95 @@
     (ok (shows-p run (marks 7)))
     (ok (null (leaks (screen run))))
     (ok (null (leaks (capture run))))))
+
+;;; ---- below a secret container (#13) ----
+
+(defun things (s)
+  "Nodes with the text S wherever they take one, each with a run key."
+  (flet ((key (name) (ui:run-key name)))
+    (list (ui:text s :key (key "text"))
+          (ui:badge s :key (key "badge"))
+          (ui:code-block s :key (key "code"))
+          (ui:kv-list (loop repeat (length s) collect (cons s s)) :key (key "pairs"))
+          (ui:button s :on-click :noop :key (key "button"))
+          (ui:card (ui:text s :key "leaf") :title s :footer s :key (key "card"))
+          (ui:details s (ui:text s :key "leaf") :open t :key (key "details"))
+          (ui:fieldset (ui:text s :key "leaf") :legend s :key (key "fieldset"))
+          (ui:tabs (loop for i below (length s) collect (cons (format nil "~D" i) s))
+                   :active "0" :on-select :noop :key (key "tabs"))
+          (ui:table (loop repeat (length s) collect (list :c s :d s))
+                    (list (canvas:column s :c :name s :sortable t) (canvas:column s :d))
+                    :caption s :empty s :sort s :on-sort :noop :key (key "table"))
+          (ui:text-input "p" :label "In" :value s :on-change :noop :key (key "input"))
+          (ui:textarea "a" :label "Area" :value s :on-change :noop :key (key "area"))
+          (ui:select-input "s" (list (cons "r" "Red") (cons "g" s)) :label "Pick" :value "g"
+                                                                    :on-change :noop :key (key "select"))
+          (ui:checkbox "c" :label "Check" :checked (evenp (length s)) :on-change :noop
+                           :key (key "check")))))
+
+(defun vault (&optional (s "zanzibar") (place :open))
+  "THINGS in the open; two levels below a secret container (:HIDDEN); or there with
+the mark gone (:UNMARKED)."
+  (program (lambda (place)
+             (ui:window
+              (list (ui:button "Hide" :key "hide" :on-click :hidden)
+                    (ui:button "Unmark" :key "unmark" :on-click :unmarked)
+                    (ui:stack (and (eq place :open) (things s)) :key "open")
+                    (ui:stack (ui:stack (and (not (eq place :open)) (things s)) :key "inner")
+                              :key "vault"
+                              :a11y (and (not (eq place :unmarked)) '(:secret t))))
+              :key "main" :title "T"))
+           :init place
+           :update (lambda (place message) (if (eq message :noop) place message))))
+
+(defun found (string rows)
+  (remove-if-not (lambda (row) (search string row)) rows))
+
+(deftest nodes-that-move-below-a-secret-container
+  (let ((run (start (vault) :cols 100 :rows 90 :agent-access :act)))
+    (flet ((press-button (key)
+             (ui:ui-act (list "main" key) :click :run run)
+             (ui:ui-run-step run)))
+      (ok (found "zanzibar" (screen run)) "in the open")
+      (press-button "hide")
+      (testing "the person's screen shows marks"
+        (ok (null (found "zanzibar" (screen run))))
+        (ok (shows-p run (format nil "In: ~A" (marks 8))) "a field keeps its caption")
+        (ok (shows-p run (format nil "[~A] Check" (marks 1))) "a choice is not shown"))
+      (testing "a capture"
+        (ok (null (found "zanzibar" (capture run))))
+        (dolist (word '("In:" "Area" "Pick" "Check"))
+          (ok (null (found word (capture run))) "nor a name an agent is not told")))
+      (press-button "unmark")
+      (ok (found "zanzibar" (screen run)) "the mark goes")
+      (ok (found "zanzibar" (capture run)))
+      (press-button "hide")
+      (ok (null (found "zanzibar" (screen run))) "the mark comes back, on a container")
+      (ok (null (found "zanzibar" (capture run)))))))
+
+(deftest a-capture-below-a-secret-container-tells-no-length
+  (flet ((rows (s) (capture (start (vault s :hidden) :cols 100 :rows 90) "vault")))
+    (ok (equal (rows "zanzibar") (rows "x")) "nor how many rows, pairs and tabs there are")))
+
+(deftest surfaces-that-are-secret
+  (flet ((shown (&rest nodes)
+           (let ((run (start (apply #'static nodes) :cols 80 :rows 30)))
+             (append (screen run) (capture run)))))
+    (let ((mark '(:secret t)) (s "zanzibar"))
+      (ok (null (found s (shown (ui:window (ui:text s :key "t") :key "main" :title s :a11y mark))))
+          "a window")
+      (ok (null (found s (shown (ui:window (list (ui:alert s :title s :buttons (list (cons s :b))
+                                                             :key "a" :a11y mark))
+                                           :key "main" :title "T"))))
+          "an alert")
+      (ok (null (found s (shown (ui:window (list (ui:dialog (ui:text s :key "t") :title s :key "d"
+                                                                                 :a11y mark))
+                                           :key "main" :title "T"))))
+          "a dialog")
+      (ok (null (found s (shown (ui:window (ui:menu-bar (ui:menu s (ui:menu-item s :key "i") :key "m")
+                                                        :key "b" :a11y mark)
+                                           :key "main" :title "T"))))
+          "a menu")
+      (ok (null (found s (shown (ui:window (ui:text "x" :key "t") :key "main" :title "T")
+                                (ui:tray :icon s :tooltip s :key "tray" :a11y mark))))
+          "a tray"))))
