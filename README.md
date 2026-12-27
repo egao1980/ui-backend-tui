@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.2.1, implemented**. The whole contract suite passes (273 tests; the gallery
+Status: **0.4.0, implemented**. The whole contract suite passes (296 tests; the gallery
 probes: 7 of 7 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
@@ -44,6 +44,11 @@ and the tests under `tests/`.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **A row gives way in order** (0.4.0). In a horizontal `stack` a `text` takes the width of its
+  longest line, so a button after it keeps its label. When the row is too narrow the texts and
+  containers shrink first, the buttons and fields last: `ui-tui-row-problem` takes `:yields`.
+- **Its own engines** (0.4.0). Rows are solved by Cassowary and rules judged by Datalog whatever
+  `*optimize-backend*` and `*logic-backend*` another library of the image has set.
 - **Read-only fields** (0.3.0). A field with `:read-only t` takes the focus and the keys that
   move its cursor; typing, a paste, Space on a checkbox and the arrows of a select change
   nothing and send no event. The program changes the field as before. It is three relations of

@@ -1,5 +1,5 @@
 (defsystem "ui-backend-tui"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
