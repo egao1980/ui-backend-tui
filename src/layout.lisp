@@ -74,9 +74,14 @@ FOCUS NIL: a part of NATIVE that does not show the focus."
                  :faint (faint-p backend native)
                  :bold bold))
 
+(defun cells (string)
+  "The cells STRING takes: a wide character two, a combining mark none."
+  (tui:text-width string))
+
 (defun clip (string width)
-  (if (> (length string) width)
-      (subseq string 0 (max 0 width))
+  "The start of STRING that fits into WIDTH cells, whole characters only."
+  (if (> (cells string) width)
+      (tw:runs-string (tw:truncate-runs (tw:as-runs string) (max 0 width) :ellipsis ""))
       string))
 
 (defun clipped (function clips)
@@ -210,7 +215,7 @@ text for the kinds that hug, the row for the others.")
     (declare (ignore backend))
     (let ((face (full-face native)))
       (if face
-          (max 1 (min width (length face)))
+          (max 1 (min width (cells face)))
           width))))
 
 ;;; ---- what is said about a node, under it ----
@@ -229,7 +234,7 @@ with a FACE says that itself) -> a list of (text . emphasis)."
 (defun wanted-width (backend native width)
   "The natural width of NATIVE with its NOTES, at most WIDTH."
   (max (natural-width (kind-of native) backend native width)
-       (min width (reduce #'max (notes native) :key (lambda (note) (length (car note)))
+       (min width (reduce #'max (notes native) :key (lambda (note) (cells (car note)))
                                                :initial-value 0))))
 
 (defun place-notes (native x y width)
@@ -239,7 +244,7 @@ with a FACE says that itself) -> a list of (text . emphasis)."
     (loop for (text . emphasis) in (notes native)
           for lines = (wrap text width)
           do (emit-lines lines x row width (tp:make-style emphasis t))
-             (setf widest (reduce #'max lines :key #'length :initial-value widest))
+             (setf widest (reduce #'max lines :key #'cells :initial-value widest))
              (incf row (length lines)))
     (values (- row y) (min width widest))))
 
@@ -299,7 +304,7 @@ is cut.")
 (defun hug (backend native x y width &optional (style (node-style backend native)))
   (let ((face (full-face native)))
     (emit-text x y face style width)
-    (values 1 (max 1 (min width (length face))))))
+    (values 1 (max 1 (min width (cells face))))))
 
 (defun wrap (string width)
   "STRING wrapped at words to WIDTH cells: a list of at least one line."
@@ -328,7 +333,7 @@ is cut.")
 (defmethod natural-width ((kind (eql :text)) backend native width)
   "A text hugs its longest line."
   (declare (ignore backend))
-  (max 1 (min width (reduce #'max (lines (text-of (prop native :string))) :key #'length))))
+  (max 1 (min width (reduce #'max (lines (text-of (prop native :string))) :key #'cells))))
 
 (defmethod place ((kind (eql :text)) backend native x y width)
   (emit-lines (wrap (text-of (prop native :string)) width) x y width
@@ -378,15 +383,16 @@ is cut.")
 
 (defun place-field (backend native x y width)
   "Label: value, the value in the field's text widget."
-  (let ((prefix (field-prefix native)))
+  (let* ((prefix (field-prefix native))
+         (label (cells prefix)))
     (emit-text x y prefix (node-style backend native) width)
-    (emit-widget backend native (+ x (length prefix)) y (- width (length prefix)))
+    (emit-widget backend native (+ x label) y (- width label))
     1))
 
 (defun field-width (native width)
   "A field hugs its text: the label, the value and the cursor's cell."
-  (max 1 (min width (+ (length (field-prefix native))
-                       (length (shown native (widget-text native)))
+  (max 1 (min width (+ (cells (field-prefix native))
+                       (cells (shown native (widget-text native)))
                        1))))
 
 (defmethod natural-width ((kind (eql :text-input)) backend native width)
@@ -522,8 +528,8 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
                                     :inverse (equal key active)
                                     :bold (and focused (equal key active)))
                         (- (+ x width) column))
-             (note-part native (list :tab key) column y (length cell) 1)
-             (incf column (1+ (length cell))))
+             (note-part native (list :tab key) column y (cells cell) 1)
+             (incf column (1+ (cells cell))))
     (1+ (place-children backend native x (1+ y) width))))
 
 (defun sort-mark (column sort)
@@ -599,7 +605,7 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
   (let ((column x))
     (dolist (menu (child-natives backend native))
       (unless (hidden-p backend menu)
-        (let ((w (length (menu-label menu))))
+        (let ((w (cells (menu-label menu))))
           (place-node backend menu column y (max 1 (min w (- (+ x width) column))))
           (incf column (+ w 2)))))
     1))
@@ -621,9 +627,9 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
     1))
 
 (defun item-width (native)
-  (+ 2 (length (menu-label native))
+  (+ 2 (cells (menu-label native))
      (let ((shortcut (prop native :shortcut)))
-       (if shortcut (+ 2 (length (text-of shortcut))) 0))))
+       (if shortcut (+ 2 (cells (text-of shortcut))) 0))))
 
 (defmethod place ((kind (eql :menu-item)) backend native x y width)
   (let ((style (node-style backend native))
@@ -636,7 +642,7 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
                style width)
     (when shortcut
       (let ((text (text-of shortcut)))
-        (emit-text (+ x (max 0 (- width (length text)))) y text style width)))
+        (emit-text (+ x (max 0 (- width (cells text)))) y text style width)))
     1))
 
 (defmethod place ((kind (eql :menu-separator)) backend native x y width)
@@ -702,7 +708,7 @@ is X, Y; :ABOVE: its bottom right is X, Y."
   (declare (ignore x y width))
   (let* ((cols (frame-cols *frame*))
          (text (text-of (prop native :text)))
-         (w (min cols (max 30 (min (+ 4 (length text)) (- cols 8)))))
+         (w (min cols (max 30 (min (+ 4 (cells text)) (- cols 8)))))
          (lines (wrap text (- w 4)))
          (h (+ (length lines) 4))
          (left (centre w cols))
@@ -724,8 +730,8 @@ is X, Y; :ABOVE: its bottom right is X, Y."
           do (emit-text column row face
                         (node-style backend native :inverse (eql index cursor))
                         (- (+ left w -1) column))
-             (note-part native (list :button index) column row (length face) 1)
-             (incf column (+ (length face) 2)))
+             (note-part native (list :button index) column row (cells face) 1)
+             (incf column (+ (cells face) 2)))
     (values h w)))
 
 (defmethod place ((kind (eql :file-chooser)) backend native x y width)
@@ -766,14 +772,14 @@ is X, Y; :ABOVE: its bottom right is X, Y."
   "The trays on the status row, right-aligned, in tree order."
   (let* ((trays (trays backend))
          (faces (mapcar (lambda (tray) (face :tray tray)) trays))
-         (total (+ (reduce #'+ faces :key #'length) (max 0 (1- (length trays)))))
+         (total (+ (reduce #'+ faces :key #'cells) (max 0 (1- (length trays)))))
          (column (max 0 (- (frame-cols *frame*) total)))
          (row (1- (frame-rows *frame*))))
     (place-hint backend (1- column))
     (loop for tray in trays
           for face in faces
-          do (place-node backend tray column row (length face))
-             (incf column (1+ (length face))))))
+          do (place-node backend tray column row (cells face))
+             (incf column (1+ (cells face))))))
 
 ;;; ---- the window and the frame ----
 

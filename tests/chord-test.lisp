@@ -136,3 +136,36 @@
     (ok (equal '((("main" "f") :change "é")) (press run :unidentified :text "é"))
         "in a field a character is typed, whatever shortcut it is")
     (ok (null (getf (ui:ui-model run) :hit)))))
+
+(defun terminal-keys (string)
+  "The messages of the bytes STRING, one byte a character, that a terminal sends."
+  (tui:decode-input (tui:make-input-decoder)
+                    (map '(vector (unsigned-byte 8)) #'char-code string)))
+
+(deftest a-character-that-ctrl-keeps-from-being-typed
+  (let* ((e-acute (string (code-char 233)))
+         (run (start (program (lambda (model)
+                                (list (ui:window (list (ui:text-input "f" :label "F" :key "f"
+                                                                          :value (getf model :value)
+                                                                          :on-change '(:set :value)))
+                                                 :key "main" :title "T")))
+                              :init '(:value "") :update #'set-update
+                              :subscriptions (lambda (model)
+                                               (declare (ignore model))
+                                               (list (list :shortcut (format nil "Ctrl+~a" e-acute)
+                                                           '(:set :hit t))))))))
+    (focus-on run '("main" "f"))
+    (dolist (bytes '("[233;5u" "[27;5;233~"))
+      (let ((message (first (terminal-keys (format nil "~c~a" (code-char 27) bytes)))))
+        (testing bytes
+          (ok (equal (format nil "Ctrl+~a" e-acute) (uit:ui-tui-chord message)))
+          (input run message)
+          (ok (getf (ui:ui-model run) :hit) "the shortcut")
+          (ok (equal "" (getf (ui:ui-model run) :value)) "nothing is typed"))))
+    (testing "with no shortcut for it nothing is typed either"
+      (ok (null (input run (first (terminal-keys (format nil "~c[232;5u" (code-char 27)))))))
+      (ok (equal "" (getf (ui:ui-model run) :value)))))
+  (testing "in ASCII the key and Shift decide, as before"
+    (loop for (bytes chord) in '(("[49;6u" "Ctrl+!") ("[47;5u" "Ctrl+/") ("[99;6u" "Ctrl+Shift+c"))
+          do (ok (equal chord (uit:ui-tui-chord
+                               (first (terminal-keys (format nil "~c~a" (code-char 27) bytes)))))))))

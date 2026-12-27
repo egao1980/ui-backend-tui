@@ -380,3 +380,39 @@
     (ok (null (uit:ui-tui-focus run)))
     (ok (null (uit:ui-tui-focus-order run)))
     (ok (null (press run :tab)))))
+
+(defun beside (node)
+  "The row of NODE with an x to its right."
+  (second (shot 60 6 (ui:stack (list node (ui:text "x" :key "x"))
+                               :direction :horizontal :gap :s :key "r"))))
+
+;; A wide character takes two cells: what is measured in characters is cut, or
+;; is drawn over by what follows it.
+(deftest-parametrize wide-text-in-a-row
+    ((node row)
+     ((ui:text "注意" :key "a") "注意 x")
+     ((ui:text "café" :key "a") "café x")
+     ((ui:heading "注意" :key "a") "注意 x")
+     ((ui:badge "注意" :key "a") "(注意) x")
+     ((ui:button "押す" :key "a") "[ 押す ] x")
+     ((ui:checkbox "a" :label "注意" :key "a") "[ ] 注意 x"))
+  (ok (string= (beside node) row)))
+
+(deftest wide-text-in-the-other-forms
+  (testing "tabs"
+    (ok (search "注意" (second (shot 40 6 (ui:tabs '(("a" . "注意") ("b" . "寿司"))
+                                                 :active "a" :key "t")))))
+    (ok (search "寿司" (second (shot 40 6 (ui:tabs '(("a" . "注意") ("b" . "寿司"))
+                                                 :active "a" :key "t"))))))
+  (testing "the value of a field starts after its label"
+    (ok (string= (second (shot 40 6 (ui:text-input "n" :label "名前" :value "abc" :key "n")))
+                 "名前: abc")))
+  (testing "a cut leaves no half of a character"
+    (ok (equal (subseq (shot 5 6 (ui:text "注意注意" :key "a")) 1 3) '("注意" "注意")))))
+
+(deftest a-capture-of-wide-text
+  (let ((run (start (window-of (ui:stack (list (ui:text "注意" :key "a") (ui:text "寿司!" :key "b"))
+                                         :direction :horizontal :gap :s :key "r"))
+                    :cols 40 :rows 6)))
+    (ok (equal (capture run "r" "a") '("注意")))
+    (ok (equal (capture run "r" "b") '("寿司!")))))

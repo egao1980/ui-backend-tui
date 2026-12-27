@@ -34,10 +34,10 @@ longest word, of a field its label and some cells to type in, of a container the
 widest of its children."
   (case (kind-of native)
     (:text (longest-word (text-of (prop native :string))))
-    ((:text-input :number-input :date-input) (+ (length (field-prefix native)) 8))
+    ((:text-input :number-input :date-input) (+ (cells (field-prefix native)) 8))
     (t (let ((face (full-face native)))
          (if face
-             (max 1 (length face))
+             (max 1 (cells face))
              (loop for child in (child-natives backend native)
                    when (flows-p backend child)
                      maximize (least-width backend child) into least
@@ -48,7 +48,7 @@ widest of its children."
         for start = 0 then (1+ end)
         for end = (position-if (lambda (character) (member character '(#\Space #\Newline #\Tab)))
                                string :start start)
-        do (setf longest (max longest (- (or end (length string)) start)))
+        do (setf longest (max longest (tui:text-width string :start start :end end)))
         while end
         finally (return longest)))
 

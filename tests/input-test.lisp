@@ -190,6 +190,18 @@ handlers write to ((:set KEY VALUE))."
     (focus-on run '("main" "go"))
     (ok (null (input run (tui:make-paste-message :text "x"))) "a paste on a button is nothing")))
 
+(deftest a-paste-of-lines
+  (let ((lines (format nil "Grace~%Hopper~%"))
+        (run (start (window-of (list (ui:text-input "one" :key "one" :on-change '(:one))
+                                     (ui:textarea "many" :key "many" :on-change '(:many)))))))
+    (focus-on run '("main" "one"))
+    (ok (equal (input run (tui:make-paste-message :text lines))
+               '((("main" "one") :change "GraceHopper")))
+        "a field of one line takes no line break, as in a browser")
+    (focus-on run '("main" "many"))
+    (ok (equal (input run (tui:make-paste-message :text lines))
+               `((("main" "many") :change ,lines))))))
+
 (defun form-program (&key on-submit input-submit button-click)
   (program (lambda (model)
              (ui:window
