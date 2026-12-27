@@ -124,11 +124,18 @@ of a combobox starts empty: SHOW-CHOICE fills it."
   (tw:text-input-value (widget native)))
 
 (defun show-text (native value)
-  "NATIVE's widget shows VALUE. The value it already shows changes nothing
-(the cursor stays)."
-  (let ((text (text-of value)))
-    (unless (string= text (widget-text native))
-      (setf (tw:text-input-value (widget native)) text))))
+  "NATIVE's widget shows VALUE. The value it already shows changes nothing. In
+another text the caret stays at its index, or at the end when it was there or the
+text is too short; the undo steps are gone."
+  (let ((text (text-of value))
+        (widget (widget native))
+        (before (widget-text native)))
+    (unless (string= text before)
+      (multiple-value-bind (anchor caret) (tw:text-input-selection widget)
+        (setf (tw:text-input-value widget) text)
+        (flet ((place (index)
+                 (if (= index (length before)) (length text) (min index (length text)))))
+          (tw:text-input-select widget (place anchor) (place caret)))))))
 
 ;;; ---- what the view owns, and the field of a combobox ----
 
@@ -283,6 +290,12 @@ submit sends (the same plist the headless backend builds)."
               backend form)
     (nreverse fields)))
 
+(defmethod ui:backend-text-selection ((backend ui-tui-backend) handle)
+  (let ((native (native backend handle)))
+    (when (and native (member (kind-of native) '(:text-input :textarea)))
+      (multiple-value-bind (anchor caret) (tw:text-input-selection (widget native))
+        (values (widget-text native) anchor caret)))))
+
 ;;; ---- what the backend can show ----
 
 (defparameter +kinds+
@@ -306,4 +319,5 @@ submit sends (the same plist the headless backend builds)."
 (defmethod ui:backend-capabilities ((backend ui-tui-backend))
   ;; no gesture of a terminal drags a node: :DROP stays an agent's action
   (list :multiple-windows t :tray t :capture :text
-        :tooltip t :context-menu t :popover t :drag-and-drop nil))
+        :tooltip t :context-menu t :popover t :drag-and-drop nil
+        :text-selection t))

@@ -1,14 +1,16 @@
 (defsystem "ui-backend-tui"
-  :version "0.5.1"
+  :version "0.6.0"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on (;; 0.19.1: the version the wider vocabulary was written and tested on
-               (:version "ui-protocol" "0.19.1")
-               ;; the node classes the mapping dispatches on, and KEY-CHORD
+  :depends-on (;; 0.23.0: the version :SELECT-TEXT and :INSERT-TEXT were tested on
+               (:version "ui-protocol" "0.23.0")
+               ;; the node classes the mapping dispatches on, KEY-CHORD-P and
+               ;; KEY-EVENT-CHORD
                (:version "canvas-protocol" "0.17.1")
                ;; the loop, the cell canvas, the input messages; its widgets
-               (:version "tui-protocol" "0.4.0")
+               ;; (0.9.0: the selection and the undo of a text field)
+               (:version "tui-protocol" "0.9.0")
                "tui-protocol/widgets"
                ;; cell styles
                (:version "terminal-protocol" "0.2.0")
@@ -45,6 +47,7 @@
                ;; the in-memory terminal: no test needs a console
                (:version "tui-backend-terminal" "0.1.0")
                (:version "terminal-backend-lisp" "0.2.2")
+               "policy-protocol"
                "bordeaux-threads"
                (:version "rove" "0.15.1")
                (:version "rove-fixtures" "0.1.2"))
@@ -59,6 +62,7 @@
                (:file "agent-test")
                (:file "secret-test")
                (:file "read-only-test")
+               (:file "text-selection-test")
                (:file "vocabulary-test")
                (:file "loop-test")
                (:file "probe-test"))

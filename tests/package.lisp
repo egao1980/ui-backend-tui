@@ -9,4 +9,5 @@
                     (#:tt #:tui-backend-terminal)
                     (#:tp #:terminal-protocol)
                     (#:logic #:logic-protocol)
-                    (#:optimize #:optimize-protocol)))
+                    (#:optimize #:optimize-protocol)
+                    (#:policy #:policy-protocol)))

@@ -100,6 +100,15 @@ calling thread, the first batch run. The other OPTIONS are MAKE-UI-RUN's."
     (ui:ui-run-step run)
     run))
 
+(defun headless-with-caret (&rest options)
+  "A headless backend with OPTIONS that, as the terminal backend, says where the
+caret of a text field is."
+  (apply #'make-instance 'headless:headless-backend
+         :capabilities (list* :text-selection t
+                              (ui:backend-capabilities
+                               (make-instance 'headless:headless-backend)))
+         options))
+
 (defun key (key &key text modifiers (action :press))
   (tui:make-key-message :key key :text text :modifiers modifiers :action action))
 

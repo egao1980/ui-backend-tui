@@ -45,6 +45,19 @@ and the tests under `tests/`.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **Caret and selection of a text field** (0.6.0), for the person and for an agent.
+  - Shift with an arrow, Home or End selects; typing and a paste replace the selection.
+    Ctrl+z undoes, Ctrl+y or Ctrl+Shift+z does it again; a run of typed letters is one step.
+    A program's own `(:shortcut "Ctrl+z" …)` goes first.
+  - An agent reads `:caret` and `:selection` of a `text-input` or `textarea` in `ui-tree` and
+    does `:select-text (ANCHOR CARET)` and `:insert-text STRING`. An insert goes in place of the
+    selection as it is at that moment, so a letter the person typed meanwhile stays, and one
+    Ctrl+z takes all of it back.
+  - The indices count Lisp characters. The caret of the terminal stands between whole
+    grapheme clusters: a place inside one is moved to the nearest boundary, and the tree says so.
+  - A program that sets another `:value` leaves the caret at its index (before: the end), and
+    the undo steps are gone.
+  - A secret field tells an agent neither, and takes no `:select-text`.
 - **The wider vocabulary** (0.5.0): see [the table](#the-wider-vocabulary).
 - **A row gives way in order** (0.4.0). In a horizontal `stack` a `text` takes the width of its
   longest line, so a button after it keeps its label. When the row is too narrow the texts and

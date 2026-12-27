@@ -525,6 +525,24 @@ into a cell that exists.")
       (invalidate backend)))
   (call-next-method))
 
+(defmethod ui:backend-perform ((backend ui-tui-backend) handle (action (eql :select-text)) payload)
+  (let ((native (native backend handle)))
+    (when native
+      (destructuring-bind (anchor caret) payload
+        (tw:text-input-select (widget native) anchor caret))
+      (invalidate backend))))
+
+(defmethod ui:backend-perform ((backend ui-tui-backend) handle (action (eql :insert-text)) payload)
+  ;; as a paste: in place of the selection of the text shown now, one undo step.
+  ;; The run hears of it once, whether the text is another one or not.
+  (let ((native (native backend handle)))
+    (when native
+      (tw:text-input-insert (widget native) (first payload))
+      (let ((text (widget-text native)))
+        (take-prop native :value text)
+        (invalidate backend)
+        (ui:ui-dispatch (b-run backend) handle :change text)))))
+
 (defmethod ui:backend-focus ((backend ui-tui-backend) handle)
   ;; only a node of the focus order takes it -> true when it did
   (when (member handle (scene-order (scene backend)))

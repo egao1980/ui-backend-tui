@@ -128,28 +128,19 @@ The box is recorded before what is inside it, so the inside is drawn over."
 (defun emit-box (x y w h &key title fill)
   (emit (box-function x y w h :title title :fill fill)))
 
-(defun cursor-index (widget)
-  "The character index of WIDGET's cursor in its whole text."
-  (multiple-value-bind (row col) (tw:text-input-cursor widget)
-    (loop for line in (tw:text-input-lines widget)
-          repeat row
-          sum (1+ (length line)) into before
-          finally (return (+ before col)))))
-
 (defun shown-widget (native)
   "The text widget to draw NATIVE with: its own, or for a secret one that holds
-marks, its cursor at the same character."
+marks, its caret and selection at the same characters. A capture tells neither."
   (let ((widget (widget native)))
     (if (not (secret-p native))
         widget
-        (let* ((text (shown native (substitute #\Space #\Newline (widget-text native))))
-               (at (if *mask-length* (length text) (cursor-index widget)))
-               (marks (make-instance 'tw:text-input :prompt "" :value (subseq text at)
-                                                    :placeholder (tw:text-input-placeholder widget))))
-          ;; the cursor goes to the start, and stays behind what is inserted there
-          (setf (tw:widget-focused-p marks) t)
-          (tw:widget-update marks (tui:make-key-message :key :home))
-          (tw:text-input-insert marks (subseq text 0 at))
+        (let ((marks (make-instance 'tw:text-input
+                                    :prompt ""
+                                    :value (shown native (substitute #\Space #\Newline
+                                                                     (widget-text native)))
+                                    :placeholder (tw:text-input-placeholder widget))))
+          (unless *mask-length*
+            (multiple-value-call #'tw:text-input-select marks (tw:text-input-selection widget)))
           marks))))
 
 (defun emit-widget (backend native x y width)
