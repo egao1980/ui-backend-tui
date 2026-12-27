@@ -10,4 +10,7 @@
                     (#:tp #:terminal-protocol)
                     (#:logic #:logic-protocol)
                     (#:optimize #:optimize-protocol)
-                    (#:policy #:policy-protocol)))
+                    (#:policy #:policy-protocol)
+                    (#:log #:log-protocol)
+                    (#:layout #:ui-layout)
+                    (#:layout-gallery #:ui-layout/gallery)))

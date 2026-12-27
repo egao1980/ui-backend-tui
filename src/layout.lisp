@@ -24,11 +24,13 @@
 (defstruct frame
   cols rows
   window                       ; the NATIVE of the window on screen, or NIL
+  measured                     ; true of a trial that is thrown away (MEASURE)
   (content-top 1) (content-rows 0) (content-height 0)
   (rects (make-hash-table))    ; handle -> the HIT of its rectangle
   (hits '())                   ; every HIT, the last placed first
   (ops '())                    ; (layer . function of canvas, dy), in draw order
-  (popups '()))                ; open menus to draw last: (menu x y direction)
+  (popups '())
+  (facts '()))                 ; (name . value): the sizes the view reports
 
 (defvar *frame*)
 (defvar *layer* :screen)
@@ -37,6 +39,13 @@
 (defvar *clips* '()
   "The scroll panes around what is placed, the innermost first: (top . rows) of
 the part each shows, in the rows of the layer.")
+
+(defvar *given* nil
+  "(native . rows): the rows that the container around NATIVE gives it, or NIL.")
+
+(defun given-rows (native)
+  "The rows NATIVE has to fill, or NIL when it takes what it needs."
+  (and (eq native (car *given*)) (cdr *given*)))
 
 (defparameter +gap-cells+ '((:none . 0) (:s . 1) (:m . 1) (:l . 2))
   "Cells between the children of a horizontal stack or a grid, by :GAP.")
@@ -663,7 +672,8 @@ is X, Y; :ABOVE: its bottom right is X, Y."
 
 (defun measure (thunk)
   "The value of THUNK (a placing) with nothing recorded."
-  (let ((*frame* (make-frame :cols (frame-cols *frame*) :rows (frame-rows *frame*))))
+  (let ((*frame* (make-frame :cols (frame-cols *frame*) :rows (frame-rows *frame*)
+                             :measured t)))
     (funcall thunk)))
 
 (defun centre (size room)
@@ -833,6 +843,19 @@ is X, Y; :ABOVE: its bottom right is X, Y."
     (setf (frame-ops frame) (nreverse (frame-ops frame)))
     frame))
 
+(defun report-facts (backend facts)
+  "FACTS, ((name . value) ...), are the sizes on the display now: the run is told
+what changed, and that a size is no more."
+  (let ((before (b-facts backend))
+        (run (b-run backend)))
+    (unless (equal facts before)
+      (setf (b-facts backend) facts)
+      (loop for (name) in before
+            unless (assoc name facts :test #'equal)
+              do (ui:ui-set-view-fact run :display name nil))
+      (loop for (name . value) in facts
+            do (ui:ui-set-view-fact run :display name value)))))
+
 (defun frame (backend)
   "The laid-out screen of BACKEND as it is now."
   (or (b-frame backend)
@@ -844,6 +867,9 @@ is X, Y; :ABOVE: its bottom right is X, Y."
                 do (setf frame (lay-out backend))))
         (setf (b-frame backend) frame)
         (reveal-focus backend frame)
+        ;; a capture is no display
+        (unless *mask-length*
+          (report-facts backend (frame-facts frame)))
         frame)))
 
 ;;; ---- scrolling ----

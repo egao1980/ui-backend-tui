@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.6.0, implemented**. The whole contract suite passes (365 tests; the gallery
+Status: **0.7.0, implemented**. The whole contract suite passes (384 tests; the gallery
 probes: 9 of 9 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
@@ -45,6 +45,34 @@ and the tests under `tests/`.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **Layout by constraints** (0.7.0): ui-layout's `constrained` container. It is in a system of
+  its own, `ui-backend-tui/layout`; a program without one does not load ui-layout.
+
+  ```lisp
+  ;; :depends-on ("ui-backend-tui/layout")
+  (ui-layout:constrained
+   (list (ui:text-input "name" :key "field" :label "Name") (ui:button "Save" :key "save"))
+   :key "form"
+   :constraints '((= (left "field") 0) (= (top "field") 0)
+                  (= (right "field") (- (left "save") 8))
+                  (= (right "save") (width :self)) (= (top "save") 0)))
+  ```
+
+  - Constraints are in logical pixels, a cell is 8 by 16. Each edge goes to the nearest cell, a
+    half up: neighbours that share an edge neither overlap nor leave a gap.
+  - A child is cut at its rectangle. A `scroll` fills the height it is given. A field takes the
+    width it is given and never moves its neighbours while someone types. A container inside is at
+    least as wide as its longest word: give it a width.
+  - The first container of a window fills it; elsewhere, and when its window is too small, a
+    container is as high as its contents.
+  - The sizes are view facts of the view `:display` (`ui-layout:layout-fact-name`), so a program
+    can change its layout with the width. They are told when the screen is drawn. A secret text
+    counts as 8 marks, for the facts and for the places of its neighbours.
+  - A layout that cannot hold keeps the last rectangles (a stack when there are none yet) and
+    logs ui-layout's report as a warning, once until a layout holds again.
+  - A new width takes about 1 ms for the two programs of `ui-layout/gallery`.
+  - Without the system, a `constrained` container and any other subclass of `stack` is a stack;
+    before 0.7.0 `ui-unsupported-node` was signalled.
 - **Caret and selection of a text field** (0.6.0), for the person and for an agent.
   - Shift with an arrow, Home or End selects; typing and a paste replace the selection.
     Ctrl+z undoes, Ctrl+y or Ctrl+Shift+z does it again; a run of typed letters is one step.
@@ -101,7 +129,7 @@ keyboard; a press of the left button does what is natural on each.
 | `slider` | `━━━━●───── 5` | arrows one step, Home, End |
 | `switch` | `[on ]`, `[off]` | Space |
 | `radio-group` | `(•) Small` | arrows |
-| `scroll` | a pane of at most half the rows, with a scroll bar | arrows, PageUp, PageDown, Home, End; the wheel; the focus is scrolled into view |
+| `scroll` | a pane of at most half the rows (all it is given in a `constrained` container), with a scroll bar | arrows, PageUp, PageDown, Home, End; the wheel; the focus is scrolled into view |
 | `split` | two panes and a divider | arrows move the divider by 5% |
 | `listbox`, `tree` | `✓` before a chosen row, `▸` `▾` before a branch | arrows, Home, End; Space chooses, Enter activates; ArrowRight and ArrowLeft open and close a branch |
 | the same with `:selection-mode :multiple`, and `table` | | also Shift+arrows extend, Ctrl+a takes all |
