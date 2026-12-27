@@ -21,6 +21,7 @@
 ;;;   (:child P H)        H is a child of P (roots: P = 0)
 ;;;   (:position H N)     N is H's place in tree order (depth first), from 0
 ;;;   (:enabled H) (:visible H)   the node's own props are true
+;;;   (:read-only H)      its :READ-ONLY prop is true
 ;;;   (:current H)        the window on screen
 ;;;   (:expanded H)       a DETAILS that is open
 ;;;   (:open H)           a MENU whose popup is open
@@ -71,6 +72,10 @@
 ;;;   (:global-mouse BUTTON ACTION)         a press of BUTTON anywhere
 ;;;   (:focus-kind KIND) (:self-focus-kind KIND) (:text-kind KIND)
 ;;;   (:overlay-kind KIND RANK)
+;;;   (:changing ACTION)                    ACTION changes the value of a field: not
+;;;                                         done on a read-only one
+;;;   (:reading-key CHORD)                  an editing key that only moves the
+;;;                                         cursor: works in a read-only field
 ;;;
 ;;; The actions (the backend's vocabulary; an unknown action does nothing):
 ;;;   :click :check :toggle :submit :newline :edit :focus :point
@@ -144,6 +149,28 @@
     (logic:rule (:binding :alert "Escape" :close))
     (logic:rule (:binding :file-chooser "Enter" :choose))
     (logic:rule (:binding :file-chooser "Escape" :cancel))
+    ;; what a person cannot do to a read-only field, and the editing keys left
+    (logic:rule (:changing :check))
+    (logic:rule (:changing :newline))
+    (logic:rule (:changing :option-next))
+    (logic:rule (:changing :option-previous))
+    (logic:rule (:reading-key "ArrowLeft"))
+    (logic:rule (:reading-key "ArrowRight"))
+    (logic:rule (:reading-key "ArrowUp"))
+    (logic:rule (:reading-key "ArrowDown"))
+    (logic:rule (:reading-key "Home"))
+    (logic:rule (:reading-key "End"))
+    (logic:rule (:reading-key "Ctrl+a"))
+    (logic:rule (:reading-key "Ctrl+e"))
+    (logic:rule (:reading-key "Ctrl+ArrowLeft"))
+    (logic:rule (:reading-key "Ctrl+ArrowRight"))
+    (logic:rule (:reading-key "Alt+ArrowLeft"))
+    (logic:rule (:reading-key "Alt+ArrowRight"))
+    (logic:rule (:reading-key "Alt+b"))
+    (logic:rule (:reading-key "Alt+f"))
+    (logic:rule (:kept ?h ?a) :- (:read-only ?h) (:changing ?a))
+    (logic:rule (:no-edit ?h) :- (:read-only ?h) (:paste 1))
+    (logic:rule (:no-edit ?h) :- (:read-only ?h) (:key ?c) (not (:reading-key ?c)))
     ;; (:surface-binding KIND CHORD ACTION): CHORD while a surface of KIND is on top
     (logic:rule (:surface-binding :dialog "Escape" :close))
     (logic:rule (:surface-binding :menu "Escape" :close-menu))
@@ -216,11 +243,16 @@
     (logic:rule (:focus-order ?n ?h) :- (:focusable ?h) (:position ?h ?n))
     ;; ---- intents ----
     (logic:rule (:intent 20 ?a ?h)
-     :- (:key ?c) (:focus ?h) (:node ?h ?k) (:binding ?k ?c ?a))
+     :- (:key ?c) (:focus ?h) (:node ?h ?k) (:binding ?k ?c ?a)
+     (not (:kept ?h ?a)))
     (logic:rule (:intent 20 :edit ?h)
-     :- (:paste 1) (:focus ?h) (:node ?h ?k) (:text-kind ?k))
+     :- (:paste 1) (:focus ?h) (:node ?h ?k) (:text-kind ?k) (not (:no-edit ?h)))
     (logic:rule (:intent 20 ?a ?h)
      :- (:mouse ?b ?h) (:node ?h ?k) (:mouse-binding ?k ?b ?a)
+     (not (:hidden ?h)) (not (:off ?h)) (not (:kept ?h ?a)))
+    ;; a press on a read-only checkbox gives it the focus, as on a text field
+    (logic:rule (:intent 20 :focus ?h)
+     :- (:mouse ?b ?h) (:node ?h ?k) (:mouse-binding ?k ?b ?a) (:kept ?h ?a)
      (not (:hidden ?h)) (not (:off ?h)))
     (logic:rule (:intent 25 ?a ?s)
      :- (:key ?c) (:top ?s) (:node ?s ?k) (:surface-binding ?k ?c ?a))
@@ -236,7 +268,7 @@
     (logic:rule (:intent 50 ?a 0) :- (:key ?c) (:global ?c ?a))
     (logic:rule (:intent 50 ?a 0) :- (:mouse ?b ?h) (:global-mouse ?b ?a))
     (logic:rule (:intent 60 :edit ?h)
-     :- (:key ?c) (:focus ?h) (:node ?h ?k) (:text-kind ?k)))
+     :- (:key ?c) (:focus ?h) (:node ?h ?k) (:text-kind ?k) (not (:no-edit ?h))))
   "The default rules of the terminal backend (file header).")
 
 (defun ui-tui-rules ()

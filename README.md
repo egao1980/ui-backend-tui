@@ -44,6 +44,10 @@ and the tests under `tests/`.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **Read-only fields** (0.3.0). A field with `:read-only t` takes the focus and the keys that
+  move its cursor; typing, a paste, Space on a checkbox and the arrows of a select change
+  nothing and send no event. The program changes the field as before. It is three relations of
+  the rule set: `(:read-only H)`, `(:changing ACTION)` and `(:reading-key CHORD)`.
 - **Secrets.** `:a11y (:secret t)` marks a node and everything below it (0.2.0).
   - The person at the terminal sees `•` for all text of such a node, one mark per character,
     and the caption of a field. A checkbox shows `[•]`, on or off.

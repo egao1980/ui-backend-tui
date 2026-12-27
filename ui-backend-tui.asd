@@ -1,5 +1,5 @@
 (defsystem "ui-backend-tui"
-  :version "0.2.1"
+  :version "0.3.0"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -55,6 +55,7 @@
                (:file "surface-test")
                (:file "agent-test")
                (:file "secret-test")
+               (:file "read-only-test")
                (:file "loop-test")
                (:file "probe-test"))
   :perform (test-op (o c)
