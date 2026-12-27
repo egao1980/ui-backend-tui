@@ -1,17 +1,18 @@
 (defsystem "ui-backend-tui"
-  :version "0.8.1"
+  :version "0.8.2"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on (;; 0.23.0: the version :SELECT-TEXT and :INSERT-TEXT were tested on
-               (:version "ui-protocol" "0.23.0")
+  :depends-on (;; 0.24.0: UI-FORM-FIELDS, what a submit carries
+               (:version "ui-protocol" "0.24.0")
                ;; the node classes the mapping dispatches on, KEY-CHORD-P and
                ;; KEY-EVENT-CHORD
                (:version "canvas-protocol" "0.17.1")
-               ;; the loop, the cell canvas, the input messages; its widgets
-               ;; (0.9.0: the selection and the undo of a text field)
-               (:version "tui-protocol" "0.11.0")
-               "tui-protocol/widgets"
+               ;; the loop, the cell canvas, the input messages; its widgets, with
+               ;; the Unicode backend (canvas-protocol has it too), so that an emoji
+               ;; of several characters is one in a field
+               (:version "tui-protocol" "0.12.0")
+               "tui-protocol/graphemes"
                ;; cell styles
                (:version "terminal-protocol" "0.2.0")
                ;; the rules (src/rules.lisp); the Datalog backend sets
@@ -105,7 +106,7 @@
   :depends-on ("ui-backend-tui"
                "ui-protocol/gallery"
                (:version "tui-backend-tty" "0.2.1")
-               (:version "pty-backend-native" "0.3.0")
+               (:version "pty-backend-native" "0.3.1")
                (:version "pty-protocol" "0.2.0")
                (:version "process-protocol" "0.18.0")
                (:version "terminal-backend-lisp" "0.2.2")

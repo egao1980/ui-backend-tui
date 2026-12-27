@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.8.1, implemented**. The whole contract suite passes (the gallery probes: 9 of 9
+Status: **0.8.2, implemented**. The whole contract suite passes (the gallery probes: 9 of 9
 programs equal the headless snapshot after every commit), and the programs run on real
 consoles of Windows, Linux and macOS: see [Real consoles](#real-consoles).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
@@ -84,8 +84,9 @@ No window opens.
   The report of an error that ends the process is on the normal screen, where it can be read
   (tui-protocol 0.11.0).
 - **A killed process** cannot give the terminal back. Type `reset` on Linux and macOS; on Windows close the tab.
-- Backspace takes an emoji of several characters (a skin tone, a family, a flag) apart:
-  [tui-protocol#38](https://github.com/egao1980/tui-protocol/issues/38).
+- An emoji of several characters (a skin tone, a family, a flag) is one for Backspace, Delete, the
+  arrows and a selection (0.8.2). It is counted as wide as its parts together, not as a terminal
+  with grapheme clusters (mode 2027) draws it.
 
 ## What you get
 
