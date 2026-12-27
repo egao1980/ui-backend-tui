@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.5.1, implemented**. The whole contract suite passes (329 tests; the gallery
+Status: **0.5.1, implemented**. The whole contract suite passes (330 tests; the gallery
 probes: 9 of 9 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
@@ -100,6 +100,8 @@ keyboard; a press of the left button does what is natural on each.
   goes on when they are there. A lazy tree item asks for its children when it is opened.
 - **Drag and drop**: no terminal gesture. `(getf (ui:backend-capabilities backend) :drag-and-drop)`
   is `NIL`, and an agent can still `:drop`. Offer a context menu or a button for people.
+  The `:on-drop-text` of a window (ui-protocol 0.23.0) never fires either: a terminal gives
+  dropped text as a paste, which goes to the focused field.
 - Nothing scrolls sideways: content always fits the width.
 - For existing programs: `:error` and `:description` of a field, which were not shown before,
   now take lines. `backend-supports-p` is true for the classes above, so a placeholder a

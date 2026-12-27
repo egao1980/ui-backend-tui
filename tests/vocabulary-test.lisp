@@ -532,6 +532,40 @@
     (ui:ui-act '("main" "f") :change :value "fig" :run run)
     (ok (shows-p run "Fruit: Fig"))))
 
+(defun drop-run (&rest rules)
+  (start (program (lambda (model)
+                    (list (ui:window
+                           (append (unless (getf model :gone)
+                                     (list (ui:text "a.txt" :key "a" :drag '(:file "a"))))
+                                   (list (ui:text "b.txt" :key "b" :drag '(:file "b") :on-drop :dropped)
+                                         (ui:card (list (ui:text "Archive")) :key "to"
+                                                                             :on-drop :dropped)))
+                           :key "main" :title "T")))
+                  :init '(:gone nil) :update #'set-update)
+         :cols 30 :rows 9 :agent-access :act
+         :event-rules (append (ui:ui-event-rules) rules)))
+
+(defun agent-drop (run key)
+  "The agent drops the node KEY on the card -> :DROPPED, or why it may not."
+  (handler-case (progn (ui:ui-act '("main" "to") :drop :value `(("main" ,key) :on) :run run)
+                  :dropped)
+    (ui:ui-not-actionable (condition) (ui:ui-error-reason condition))))
+
+(deftest an-agent-drops
+  ;; no key and no mouse gesture drags a node here: only an agent's drop comes
+  (testing "a program with no rule of its own"
+    (ok (eq (agent-drop (drop-run) "a") :dropped)))
+  (testing "a rule on the source"
+    (let ((run (drop-run '(logic:rule (:refused ?e 45 :locked)
+                           :- (:drop ?e ?source ?position) (:handler ?source :drop)))))
+      (ok (eq (agent-drop run "a") :dropped) "lets one through")
+      (ok (not (eq (agent-drop run "b") :dropped)) "and refuses the other")))
+  (testing "a source that is gone"
+    (let ((run (drop-run)))
+      (ui:ui-send '(:set :gone t) run)
+      (ui:ui-run-step run)
+      (ok (eq (agent-drop run "a") :not-draggable)))))
+
 (deftest read-only-controls
   (let ((run (start (window-of (ui:slider "v" :key "v" :value 5 :read-only t :on-change :v)
                                (ui:switch "d" :key "d" :read-only t :on-change :d)
