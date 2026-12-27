@@ -290,23 +290,10 @@ unread until it is drawn (UNREAD-QUESTION-P)."
     (mapcar #'snap (child-natives backend (native backend 0)))))
 
 (defun form-fields (backend form)
-  "The field plist of the input descendants of FORM, in tree order: what a
-submit sends (the same plist the headless backend builds)."
-  (let ((fields '()))
-    (map-tree (lambda (native)
-                (let ((class (native-class native)))
-                  (when (and (find-class class nil)
-                             (subtypep class 'canvas:input-component))
-                    (let ((key (intern (string-upcase (prop native :name)) :keyword))
-                          (value (or (prop native :value) "")))
-                      (if (member (native-kind native) '(:checkbox :switch))
-                          (when (prop native :checked)
-                            (push key fields)
-                            (push value fields))
-                          (progn (push key fields)
-                                 (push value fields)))))))
-              backend form)
-    (nreverse fields)))
+  "What a submit of FORM carries, by the protocol's rule."
+  (ui:ui-form-fields form :class #'native-class
+                          :prop #'prop
+                          :children (lambda (native) (child-natives backend native))))
 
 (defmethod ui:backend-text-selection ((backend ui-tui-backend) handle)
   (let ((native (native backend handle)))

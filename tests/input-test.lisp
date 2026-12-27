@@ -243,6 +243,53 @@ handlers write to ((:set KEY VALUE))."
       (ok (equal (press run :enter)
                  '((("main" "f" "save") :click) (("main" "f") :submit (:name ""))))))))
 
+(defun every-kind-of-field ()
+  "A form with an input of every kind, at several depths; its submit is logged."
+  (program (lambda (model)
+             (declare (ignore model))
+             (ui:window
+              (list
+               (ui:form
+                (list (ui:text-input "name" :key "name" :value "Grace")
+                      (ui:stack (list (ui:number-input "Age" :key "age" :value 36)
+                                      (ui:fieldset
+                                       (list (ui:date-input "born" :key "born" :value "1906-12-09"))
+                                       :key "set"))
+                                :key "inner")
+                      (ui:text-input "empty" :key "empty" :value nil)
+                      (ui:textarea "note" :key "note" :value "two words")
+                      (ui:select-input "rank" '(("Captain" . "cpt") ("Admiral" . "adm"))
+                                       :key "rank" :value "adm")
+                      (ui:radio-group "side" '(("Left" . "l") ("Right" . "r"))
+                                      :key "side" :value "r")
+                      (ui:slider "loud" :key "loud" :value 3 :min 0 :max 10)
+                      (ui:combobox "city" nil :label "City" :key "city")
+                      (ui:checkbox "on" :key "on" :value "yes" :checked t)
+                      (ui:checkbox "off" :key "off" :checked nil)
+                      (ui:switch "lit" :key "lit" :checked t)
+                      (ui:switch "dark" :key "dark" :checked nil)
+                      (ui:submit-button "Send" :key "send"))
+                :key "f" :on-submit '(:saved)))
+              :key "main" :title "Form"))
+           :init '()
+           :update #'set-update))
+
+(deftest a-submit-carries-what-the-protocol-says
+  ;; the rule is UI-FORM-FIELDS of ui-protocol (#30), as in the headless backend
+  (let* ((program (every-kind-of-field))
+         (run (start program))
+         (other (every-kind-of-field))
+         (reference (headless:make-headless-ui other)))
+    (focus-on run '("main" "f" "send"))
+    (press run :enter)
+    (headless:ui-fire reference '("main" "f") :submit)
+    (headless:ui-step reference)
+    (let ((fields (second (car (last (program-log program))))))
+      (ok (equal fields (second (car (last (program-log other))))) "as the headless backend's")
+      (ok (equal (subseq fields 0 8)
+                 '(:name "Grace" :age 36 :born "1906-12-09" :empty "")))
+      (ok (equal '(:on "yes" :lit "on") (last fields 4)) "only what is checked"))))
+
 (deftest the-mouse
   (let ((run (start (controls))))
     (testing "a press on a button clicks it"

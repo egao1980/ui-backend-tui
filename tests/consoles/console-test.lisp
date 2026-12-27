@@ -74,6 +74,11 @@
       (type-string console "🚀"))
     (same-after console "one of several characters" "Hello, a注🚀👍🏽b!"
       (type-string console "👍🏽"))
+    (same-after console "backspace over it" "Hello, a注🚀b!" (type-key console :backspace))
+    (same-after console "over a flag and back, and a letter" "Hello, a注🚀x🇩🇪b!"
+      (type-string console "🇩🇪")
+      (type-key console :arrow-left)
+      (type-string console "x"))
     (type-octets console #(17))
     (ok (eql (exit-code console) 0))))
 
