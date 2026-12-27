@@ -91,7 +91,10 @@ restart, which makes the backend without that rule."
     (make-instance 'ui-tui-backend
                    :terminal terminal :cols cols :rows rows :mouse mouse
                    :alt-screen alt-screen :clock clock :rules rules
-                   :program (logic:make-program :rules rules))))
+                   :program (logic:make-program
+                             ;; not the image's default engine
+                             :backend (logic-backend-datalog:make-datalog-backend)
+                             :rules rules))))
 
 (defgeneric ui-tui-backend-terminal (backend)
   (:documentation "The :TERMINAL of BACKEND, or NIL."))

@@ -381,6 +381,11 @@ is cut.")
 (defmethod place ((kind (eql :fieldset)) backend native x y width)
   (place-boxed backend native x y width (prop native :legend)))
 
+(defun solver ()
+  "The engine of the row problems. Not OPTIMIZE:*OPTIMIZE-BACKEND*: that is the
+first solver the image happened to load, and another one rounds otherwise."
+  (make-instance 'optimize-backend-cassowary:cassowary-backend))
+
 (defun place-row (backend natives x y width gap)
   "NATIVES share one row of WIDTH cells: the widths are the solution of
 UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
@@ -390,7 +395,8 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
                 (mapcar (lambda (native) (natural-width (kind-of native) backend native width)) natives)
                 (mapcar (constantly 1) natives)
                 :yields (mapcar (lambda (native) (yields-p (kind-of native) native)) natives)))
-         (solution (and natives (optimize:solve (apply #'optimize:make-problem spec))))
+         (solution (and natives (optimize:solve (apply #'optimize:make-problem spec)
+                                                :backend (solver))))
          (cells (and solution
                      (eq (optimize:solution-status solution) :optimal)
                      (mapcar (lambda (entry) (round (cdr entry)))

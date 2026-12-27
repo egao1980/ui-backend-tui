@@ -132,6 +132,25 @@
     (ok (equal (xs run "a" "b" "c") '((0 1 5 1) (6 1 6 1) (13 1 1 1))))
     (ok (equal (second (screen run)) "[ A ] [ BB ] [") "what does not fit is cut")))
 
+;; #8: another library of the image may have chosen another default solver or
+;; logic engine, or none; the backend goes by its own
+(defclass refusing-solver () ())
+
+(defmethod optimize:backend-solve ((backend refusing-solver) problem &key budget)
+  (declare (ignore problem budget))
+  (error "This image's default solver was asked."))
+
+(deftest the-default-engines-of-the-image-are-not-used
+  (flet ((row (solver)
+           (let ((optimize:*optimize-backend* solver))
+             (screen (start (window-of (ui:stack (list (ui:button "A") (ui:button "BB"))
+                                                 :direction :horizontal))
+                            :cols 20 :rows 6)))))
+    (ok (equal (second (row nil)) "[ A ] [ BB ]"))
+    (ok (equal (second (row (make-instance 'refusing-solver))) "[ A ] [ BB ]")))
+  (ok (typep (let ((logic:*logic-backend* nil)) (uit:make-ui-tui-backend))
+             'uit:ui-tui-backend)))
+
 ;; A text in a row hugs its content, and what can take fewer cells and lose
 ;; nothing (a text wraps, a container lays out again) gives way before a button.
 (deftest-parametrize a-text-in-a-horizontal-stack
