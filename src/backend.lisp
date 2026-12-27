@@ -282,8 +282,9 @@ file chooser, alert or open menu that takes the keys. NIL with no window."
            (string-downcase name))
           ((and (stringp text) (plusp (length text))) text)
           ;; a terminal sends no text with Ctrl
-          (t (us-character key (and (member :shift (tui:key-message-modifiers message))
-                                    t))))))
+          ((us-character key (and (member :shift (tui:key-message-modifiers message)) t)))
+          ;; above ASCII it may name the character (Ctrl+é)
+          ((tui:key-message-char message) (string (tui:key-message-char message))))))
 
 (defun ui-tui-chord (message)
   "The chord of MESSAGE (a TUI-PROTOCOL:KEY-MESSAGE) as CANVAS-PROTOCOL:KEY-CHORD

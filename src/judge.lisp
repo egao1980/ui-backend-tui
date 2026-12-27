@@ -40,7 +40,7 @@
     (and key parent
          (find-if (lambda (sibling)
                     (and (not (eq sibling native))
-                         (equal key (ui:ui-handle-key (b-run backend) (native-handle sibling)))))
+                         (equal key (node-key (b-run backend) (native-handle sibling)))))
                   (child-natives backend parent)))))
 
 (defun mode (native)

@@ -2,6 +2,8 @@
   (:use #:cl #:rove)
   (:local-nicknames (#:ui #:stack-ui)
                     (#:uit #:ui-backend-tui)
+                    (#:wire #:ui-wire)
+                    (#:uitw #:ui-backend-tui/wire)
                     (#:headless #:stack-ui-headless)
                     (#:gallery #:stack-ui-gallery)
                     (#:canvas #:canvas-protocol)

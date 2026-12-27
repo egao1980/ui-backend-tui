@@ -22,9 +22,8 @@
 (defun dispatch (run native event &rest payload)
   "Dispatch EVENT of NATIVE to RUN; when the run takes it, note it for
 UI-TUI-INPUT's result -> true when the run took it."
-  (let* ((handle (native-handle native))
-         (path (key-path (ui:ui-run-backend run) run handle)))
-    (when (apply #'ui:ui-dispatch run handle event payload)
+  (let ((path (key-path (shown-by run) run (native-handle native))))
+    (when (tell-event run native event payload)
       (push (list* path event payload) *events*)
       t)))
 
@@ -227,13 +226,19 @@ reports nothing."
       (take-prop native :value text)
       (dispatch run native :change text))))
 
+(defun pasted-text (native text)
+  "TEXT as NATIVE takes it: only a textarea has line breaks."
+  (if (eq (kind-of native) :textarea)
+      text
+      (remove-if (lambda (char) (member char '(#\Newline #\Return))) text)))
+
 (defmethod perform ((action (eql :edit)) backend run native)
   (declare (ignore backend))
   (let ((before (widget-text native)))
     ;; the widget knows of the focus from its last frame, and takes no key without it
     (setf (tw:widget-focused-p (widget native)) t)
     (if (tui:paste-message-p *message*)
-        (tw:text-input-insert (widget native) (tui:paste-message-text *message*))
+        (tw:text-input-insert (widget native) (pasted-text native (tui:paste-message-text *message*)))
         (tw:widget-update (widget native) *message*))
     (if (eq (kind-of native) :combobox)
         (search-text run native before)
@@ -587,5 +592,4 @@ marks, whatever its length."
                      for line = (nth row lines)
                      collect (string-right-trim
                               " "
-                              (subseq line (min left (length line))
-                                      (min right (length line)))))))))))))
+                              (clip (subseq line (length (clip line left))) (- right left))))))))))))

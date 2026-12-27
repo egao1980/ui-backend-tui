@@ -38,7 +38,7 @@ from the tree."
     (if (eq (kind-of native) :tree)
         (nthcdr (length (key-path backend run (native-handle native)))
                 (key-path backend run (native-handle row)))
-        (ui:ui-handle-key run (native-handle row)))))
+        (node-key run (native-handle row)))))
 
 (defun row-keys (backend native)
   "The selection keys of the rows NATIVE shows, in order."
@@ -77,7 +77,7 @@ first chosen row (of a secret list that would tell the choice: the first row)."
         (t
          (take-wanted backend native)
          (or (position (state native :cursor) (rows-of backend native) :key #'native-handle)
-             (and (not (ui:ui-node-secrecy (b-run backend) (native-handle native)))
+             (and (not (node-secrecy (b-run backend) (native-handle native)))
                   (chosen-keys native)
                   (position-if (lambda (key) (member key (chosen-keys native) :test #'equal))
                                (row-keys backend native)))

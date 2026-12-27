@@ -17,7 +17,7 @@
 
 (defmethod natural-width ((kind (eql :heading)) backend native width)
   (declare (ignore backend))
-  (max 1 (min width (reduce #'max (lines (text-of (prop native :text))) :key #'length))))
+  (max 1 (min width (reduce #'max (lines (text-of (prop native :text))) :key #'cells))))
 
 (defmethod place ((kind (eql :heading)) backend native x y width)
   (emit-lines (wrap (text-of (prop native :text)) width) x y width
@@ -100,7 +100,7 @@
 
 (defmethod place ((kind (eql :slider)) backend native x y width)
   (unless (secret-p native)
-    (note-part native '(:bar) (+ x (length (field-prefix native))) y +slider-cells+ 1))
+    (note-part native '(:bar) (+ x (cells (field-prefix native))) y +slider-cells+ 1))
   (hug backend native x y width))
 
 (defmethod face ((kind (eql :switch)) native)
@@ -118,8 +118,8 @@
   (declare (ignore backend))
   (max 1 (min width (reduce #'max (held native :options)
                             :key (lambda (option)
-                                   (+ 4 (length (shown native (option-label option)))))
-                            :initial-value (length (text-of (prop native :legend)))))))
+                                   (+ 4 (cells (shown native (option-label option)))))
+                            :initial-value (cells (text-of (prop native :legend)))))))
 
 (defmethod place ((kind (eql :radio-group)) backend native x y width)
   (let* ((secret (secret-p native))
@@ -324,8 +324,8 @@ tree item's mark."
       (when (eq (kind-of row) :tree-item)
         (note-part row '(:mark) (+ x column) y 2 1))
       (when (prop row :description)
-        (emit-text (+ x (length face) 2) y (text-of (prop row :description))
-                   (tp:make-style :faint t) (max 0 (- width (length face) 2))))))
+        (emit-text (+ x (cells face) 2) y (text-of (prop row :description))
+                   (tp:make-style :faint t) (max 0 (- width (cells face) 2))))))
   1)
 
 (defmethod place ((kind (eql :option)) backend native x y width)
@@ -335,8 +335,8 @@ tree item's mark."
   (place-list-row backend native x y width))
 
 (defun row-width (backend row)
-  (+ (length (row-face backend row))
-     (if (prop row :description) (+ 2 (length (text-of (prop row :description)))) 0)))
+  (+ (cells (row-face backend row))
+     (if (prop row :description) (+ 2 (cells (text-of (prop row :description)))) 0)))
 
 (defun window-note (native)
   "Which rows of how many a windowed list has, or NIL when it has all."
@@ -371,7 +371,7 @@ tree item's mark."
     (max 1 (min width
                 (reduce #'max (drawn-rows backend native)
                         :key (lambda (row) (row-width backend row))
-                        :initial-value (1+ (length (text-of (prop native :label)))))))))
+                        :initial-value (1+ (cells (text-of (prop native :label)))))))))
 
 (defmethod natural-width ((kind (eql :listbox)) backend native width)
   (list-width backend native width))
@@ -389,8 +389,8 @@ tree item's mark."
 
 (defmethod natural-width ((kind (eql :combobox)) backend native width)
   (declare (ignore backend))
-  (min width (+ (length (field-prefix native))
-                (max 12 (1+ (length (shown native (widget-text native)))))
+  (min width (+ (cells (field-prefix native))
+                (max 12 (1+ (cells (shown native (widget-text native)))))
                 2)))
 
 (defmethod yields-p ((kind (eql :combobox)) native)

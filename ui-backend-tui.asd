@@ -1,5 +1,5 @@
 (defsystem "ui-backend-tui"
-  :version "0.7.0"
+  :version "0.8.0"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -10,7 +10,7 @@
                (:version "canvas-protocol" "0.17.1")
                ;; the loop, the cell canvas, the input messages; its widgets
                ;; (0.9.0: the selection and the undo of a text field)
-               (:version "tui-protocol" "0.9.0")
+               (:version "tui-protocol" "0.11.0")
                "tui-protocol/widgets"
                ;; cell styles
                (:version "terminal-protocol" "0.2.0")
@@ -28,6 +28,7 @@
   :components ((:file "package")
                (:file "rules")
                (:file "backend")
+               (:file "told")
                (:file "secrets")
                (:file "mirror")
                (:file "judge")
@@ -38,7 +39,7 @@
                (:file "gestures")
                (:file "clock")
                (:file "program"))
-  :in-order-to ((test-op (test-op "ui-backend-tui/tests"))))
+  :in-order-to ((test-op (test-op "ui-backend-tui/tests" "ui-backend-tui/consoles"))))
 
 ;; the CONSTRAINED container of ui-layout; a program without one loads neither
 (defsystem "ui-backend-tui/layout"
@@ -51,13 +52,23 @@
   :pathname "src"
   :components ((:file "constrained")))
 
+(defsystem "ui-backend-tui/wire"
+  :description "Another terminal on one run: a view of ui-wire drawn in a terminal"
+  :depends-on ("ui-backend-tui"
+               ;; 0.10.0: the version it was tested on
+               (:version "ui-wire" "0.10.0")
+               "bordeaux-threads")
+  :pathname "src"
+  :components ((:file "wire")))
+
 (defsystem "ui-backend-tui/tests"
   :depends-on ("ui-backend-tui"
                "ui-protocol/headless"
                "ui-protocol/gallery"
                ;; the in-memory terminal: no test needs a console
-               (:version "tui-backend-terminal" "0.1.0")
+               (:version "tui-backend-terminal" "0.2.0")
                "ui-backend-tui/layout"
+               "ui-backend-tui/wire"
                "ui-layout/gallery"
                (:version "terminal-backend-lisp" "0.2.2")
                "json-protocol"
@@ -81,7 +92,31 @@
                (:file "vocabulary-test")
                (:file "loop-test")
                (:file "probe-test")
-               (:file "constrained-test"))
+               (:file "constrained-test")
+               (:file "wire-test"))
+  :perform (test-op (o c)
+                    (unless (symbol-call :rove :run c)
+                      (error "tests failed for ~A" (component-name c)))))
+
+;; the same on real consoles: a child Lisp on a pseudo terminal (ConPTY on
+;; Windows, no window), read back through a terminal emulator. SBCL only.
+(defsystem "ui-backend-tui/consoles"
+  :depends-on ("ui-backend-tui"
+               "ui-protocol/gallery"
+               (:version "tui-backend-tty" "0.2.1")
+               (:version "pty-backend-native" "0.3.0")
+               (:version "pty-protocol" "0.2.0")
+               (:version "process-protocol" "0.18.0")
+               (:version "terminal-backend-lisp" "0.2.2")
+               (:version "rove" "0.15.1"))
+  :pathname "tests/consoles"
+  :serial t
+  :components ((:file "package")
+               (:file "programs")
+               ;; loaded by the child only
+               (:static-file "child.lisp")
+               (:file "harness")
+               (:file "console-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))

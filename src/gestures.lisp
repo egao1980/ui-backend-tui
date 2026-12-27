@@ -225,7 +225,7 @@ chosen last (where the cursor was, with none)."
 
 (defun choose-option (run native option)
   "The node OPTION is the value of the combobox NATIVE."
-  (let ((key (ui:ui-handle-key run (native-handle option))))
+  (let ((key (node-key run (native-handle option))))
     (setf (state native :list) nil)
     (when (or (equal key (held native :value))
               (report run native :change key))
@@ -353,7 +353,7 @@ the pointer or the focus that can still go in DIRECTION; or NIL."
       (find-if (lambda (child)
                  (and (eq (kind-of child) :menu)
                       (not (hidden-p backend child))
-                      (equal key (ui:ui-handle-key (b-run backend) (native-handle child)))))
+                      (equal key (node-key (b-run backend) (native-handle child)))))
                (child-natives backend window)))))
 
 (defmethod perform ((action (eql :context-menu)) backend run native)
