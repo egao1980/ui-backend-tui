@@ -18,7 +18,8 @@
 (defstruct hit
   handle layer x y w h
   owner     ; the surface it belongs to (a handle), for a modal top
-  tag)      ; NIL: the node's rectangle; else a place inside it
+  tag
+  (clips '())) ; the scroll panes it is in, as *CLIPS*
 
 (defstruct frame
   cols rows
@@ -32,6 +33,10 @@
 (defvar *frame*)
 (defvar *layer* :screen)
 (defvar *owner* nil)
+
+(defvar *clips* '()
+  "The scroll panes around what is placed, the innermost first: (top . rows) of
+the part each shows, in the rows of the layer.")
 
 (defparameter +gap-cells+ '((:none . 0) (:s . 1) (:m . 1) (:l . 2))
   "Cells between the children of a horizontal stack or a grid, by :GAP.")
@@ -49,10 +54,15 @@
 
 ;;; ---- recording ----
 
-(defun node-style (backend native &key bold inverse)
-  "Brief: the focused node is drawn inverse, a disabled one faint."
-  (tp:make-style :inverse (or inverse (focused-p backend native))
-                 :faint (off-p backend native)
+(defun faint-p (backend native)
+  "True of a node that is disabled or waits for the program."
+  (or (off-p backend native) (and (prop native :busy) t)))
+
+(defun node-style (backend native &key bold inverse (focus t))
+  "Brief: the focused node is drawn inverse, a disabled or a busy one faint.
+FOCUS NIL: a part of NATIVE that does not show the focus."
+  (tp:make-style :inverse (or inverse (and focus (focused-p backend native)))
+                 :faint (faint-p backend native)
                  :bold bold))
 
 (defun clip (string width)
@@ -60,8 +70,28 @@
       (subseq string 0 (max 0 width))
       string))
 
+(defun clipped (function clips)
+  "FUNCTION (a draw operation) on the rows that the panes CLIPS show."
+  (dolist (clip clips function)
+    (let ((inner function))
+      (destructuring-bind (top . rows) clip
+        (setf function
+              (lambda (canvas dy)
+                (let ((first (max 0 (+ top dy)))
+                      (end (min (tui:canvas-rows canvas) (+ top rows dy))))
+                  (when (< first end)
+                    (funcall inner
+                             (tui:sub-canvas canvas 0 first (tui:canvas-cols canvas)
+                                             (- end first))
+                             (- dy first))))))))))
+
 (defun emit (function)
-  (push (cons *layer* function) (frame-ops *frame*)))
+  "Record the draw operation FUNCTION -> its cell, which FILL-CELL can fill
+later when FUNCTION is NIL."
+  (push (cons *layer* (and function (clipped function *clips*))) (frame-ops *frame*)))
+
+(defun fill-cell (cell function)
+  (setf (cdar cell) (clipped function *clips*)))
 
 (defun emit-text (x y string &optional style width)
   "Record STRING at X, Y, cut to WIDTH cells when given."
@@ -137,7 +167,7 @@ marks, its cursor at the same character."
 (defun note-part (native tag x y w h)
   "A place inside NATIVE that a press can name: TAG."
   (push (make-hit :handle (native-handle native) :layer *layer* :x x :y y :w w :h h
-                  :owner *owner* :tag tag)
+                  :owner *owner* :tag tag :clips *clips*)
         (frame-hits *frame*)))
 
 ;;; ---- the pass ----
@@ -152,25 +182,66 @@ drawing -> its height in rows and, when it does not take WIDTH, its own width.")
 
 (defgeneric window-part (kind)
   (:documentation "Where a child of a window goes: :FLOW (the content area),
-:BAR (row 1), :OVERLAY (over the window) or NIL (drawn by its parent).")
+:BAR (row 1), :OVERLAY (over the window), :FLOAT (over the flow, at its anchor)
+or NIL (drawn by its parent).")
   (:method (kind) (declare (ignore kind)) :flow)
   (:method ((kind (eql :menu-bar))) :bar)
   (:method ((kind (eql :dialog))) :overlay)
   (:method ((kind (eql :file-chooser))) :overlay)
   (:method ((kind (eql :alert))) :overlay)
+  (:method ((kind (eql :popover))) :float)
   (:method ((kind (eql :menu))) nil)
   (:method ((kind (eql :menu-item))) nil)
-  (:method ((kind (eql :menu-separator))) nil))
+  (:method ((kind (eql :menu-separator))) nil)
+  (:method ((kind (eql :option))) nil)
+  (:method ((kind (eql :tree-item))) nil))
+
+(defun full-face (native)
+  "The FACE of NATIVE, with an ellipsis while it is busy; or NIL."
+  (let ((face (face (kind-of native) native)))
+    (if (and face (prop native :busy))
+        (concatenate 'string face " …")
+        face)))
 
 (defgeneric natural-width (kind backend native width)
   (:documentation "The width NATIVE would like in a row of WIDTH cells: its
 text for the kinds that hug, the row for the others.")
   (:method (kind backend native width)
     (declare (ignore backend))
-    (let ((face (face kind native)))
+    (let ((face (full-face native)))
       (if face
           (max 1 (min width (length face)))
           width))))
+
+;;; ---- what is said about a node, under it ----
+
+(defun notes (native)
+  "The lines under NATIVE: its error, its description, that it is busy (a kind
+with a FACE says that itself) -> a list of (text . emphasis)."
+  (when (eq (window-part (kind-of native)) :flow)
+    (append (when (prop native :error)
+              (list (cons (format nil "! ~A" (text-of (prop native :error))) :bold)))
+            (when (prop native :description)
+              (list (cons (text-of (prop native :description)) :faint)))
+            (when (and (prop native :busy) (null (face (kind-of native) native)))
+              (list (cons "…" :faint))))))
+
+(defun wanted-width (backend native width)
+  "The natural width of NATIVE with its NOTES, at most WIDTH."
+  (max (natural-width (kind-of native) backend native width)
+       (min width (reduce #'max (notes native) :key (lambda (note) (length (car note)))
+                                               :initial-value 0))))
+
+(defun place-notes (native x y width)
+  "The notes of NATIVE from X, Y -> the rows taken, the widest line."
+  (let ((row y)
+        (widest 0))
+    (loop for (text . emphasis) in (notes native)
+          for lines = (wrap text width)
+          do (emit-lines lines x row width (tp:make-style emphasis t))
+             (setf widest (reduce #'max lines :key #'length :initial-value widest))
+             (incf row (length lines)))
+    (values (- row y) (min width widest))))
 
 (defgeneric yields-p (kind native)
   (:documentation "True when NATIVE loses nothing in fewer cells than its natural
@@ -193,14 +264,15 @@ is cut.")
   (cond ((or (hidden-p backend native) (< width 1)) 0)
         (t
          (let ((hit (make-hit :handle (native-handle native) :layer *layer*
-                              :x x :y y :w width :h 0 :owner *owner*)))
+                              :x x :y y :w width :h 0 :owner *owner* :clips *clips*)))
            (push hit (frame-hits *frame*))
            (setf (gethash (native-handle native) (frame-rects *frame*)) hit)
            (multiple-value-bind (height own-width)
                (place (kind-of native) backend native x y width)
-             (setf (hit-h hit) height)
-             (when own-width (setf (hit-w hit) own-width))
-             height)))))
+             (multiple-value-bind (rows widest) (place-notes native x (+ y height) width)
+               (setf (hit-h hit) (+ height rows))
+               (when own-width (setf (hit-w hit) (max own-width widest)))
+               (+ height rows)))))))
 
 (defun flows-p (backend native)
   (and (not (hidden-p backend native))
@@ -224,9 +296,9 @@ is cut.")
   (declare (ignore kind))
   (place-children backend native x y width))
 
-(defun hug (backend native x y width)
-  (let ((face (face (kind-of native) native)))
-    (emit-text x y face (node-style backend native) width)
+(defun hug (backend native x y width &optional (style (node-style backend native)))
+  (let ((face (full-face native)))
+    (emit-text x y face style width)
     (values 1 (max 1 (min width (length face))))))
 
 (defun wrap (string width)
@@ -270,7 +342,8 @@ is cut.")
 
 (defmethod face ((kind (eql :checkbox)) native)
   (format nil "[~A]~@[ ~A~]"
-          (case (prop native :checked) ((nil) #\Space) (:hidden +mask+) (t #\x))
+          (case (prop native :checked)
+            ((nil) #\Space) (:hidden +mask+) (:mixed #\-) (t #\x))
           (prop native :label)))
 
 (defmethod face ((kind (eql :badge)) native)
@@ -372,7 +445,7 @@ is cut.")
          (height (+ inner 2 (if footer 1 0))))
     (when footer
       (emit-text (1+ x) (+ y inner 1) (text-of footer) (node-style backend native) (- width 2)))
-    (setf (cdar cell) (box-function x y width height :title (and title (text-of title))))
+    (fill-cell cell (box-function x y width height :title (and title (text-of title))))
     height))
 
 (defmethod place ((kind (eql :card)) backend native x y width)
@@ -392,7 +465,7 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
   (let* ((natives (remove-if-not (lambda (native) (flows-p backend native)) natives))
          (spec (ui-tui-row-problem
                 width gap
-                (mapcar (lambda (native) (natural-width (kind-of native) backend native width)) natives)
+                (mapcar (lambda (native) (wanted-width backend native width)) natives)
                 (mapcar (constantly 1) natives)
                 :yields (mapcar (lambda (native) (yields-p (kind-of native) native)) natives)))
          (solution (and natives (optimize:solve (apply #'optimize:make-problem spec)
@@ -466,8 +539,13 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
   (let* ((columns (prop native :columns))
          (rows (prop native :rows))
          (sort (prop native :sort))
-         (style (node-style backend native :inverse nil))
+         (selecting (mode native))
+         (secret (secret-p native))
+         ;; with a selection only the row of the cursor shows the focus
+         (style (node-style backend native :focus (not selecting)))
          (cursor (and (focused-p backend native) (state native :row 0)))
+         (left (if selecting (+ x 2) x))
+         (room (if selecting (max 1 (- width 2)) width))
          (row y))
     (when (prop native :caption)
       (emit-text x row (text-of (prop native :caption)) style width)
@@ -482,17 +560,26 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
                                   :justify (or (getf column :align) :left)))
           :rows (loop for (nil . cells) in rows collect (mapcar #'text-of cells))
           :box nil)
-         width)
+         room)
       (loop with index = -1
             for line in lines
             for line-kind in kinds
             do (cond ((eq line-kind :row)
                       (incf index)
-                      (emit-text x row line
-                                 (node-style backend native :inverse (eql index cursor))
-                                 width)
+                      (let ((style (node-style backend native
+                                               :inverse (eql index cursor)
+                                               :focus (not selecting))))
+                        (when selecting
+                          (emit-text x row
+                                     (cond (secret (format nil "~A " +mask+))
+                                           ((member (car (nth index rows)) (chosen-keys native)
+                                                    :test #'equal)
+                                            "✓ ")
+                                           (t "  "))
+                                     style width))
+                        (emit-text left row line style room))
                       (note-part native (list :row index) x row width 1))
-                     (t (emit-text x row line style width)))
+                     (t (emit-text left row line style room)))
                (incf row)))
     (when (and (null rows) (prop native :empty))
       (emit-text x row (text-of (prop native :empty)) style width)
@@ -506,7 +593,7 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
 ;;; ---- menus ----
 
 (defun menu-label (native)
-  (text-of (prop native :label)))
+  (format nil "~A~:[~; …~]" (text-of (prop native :label)) (prop native :busy)))
 
 (defmethod place ((kind (eql :menu-bar)) backend native x y width)
   (let ((column x))
@@ -541,7 +628,10 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
 (defmethod place ((kind (eql :menu-item)) backend native x y width)
   (let ((style (node-style backend native))
         (shortcut (prop native :shortcut)))
-    (emit-text x y (format nil "~:[  ~;✓ ~]~A" (not (member (prop native :checked) '(nil :hidden)))
+    (emit-text x y (format nil "~A ~A"
+                           (cond ((member (prop native :checked) '(nil :hidden)) #\Space)
+                                 ((eq (prop native :kind) :radio) #\•)
+                                 (t #\✓))
                            (menu-label native))
                style width)
     (when shortcut
@@ -567,7 +657,9 @@ is X, Y; :ABOVE: its bottom right is X, Y."
          (h (+ (length rows) 2))
          (cols (frame-cols *frame*))
          (left (max 0 (if (eq direction :above) (- x w) (min x (- cols w)))))
-         (top (max 0 (if (eq direction :above) (- y h) y)))
+         (top (max 0 (if (eq direction :above)
+                         (- y h)
+                         (min y (max 0 (- (frame-rows *frame*) h))))))
          (*layer* :screen)
          (*owner* (native-handle menu)))
     (emit-box left top w h :fill t)
@@ -598,6 +690,7 @@ is X, Y; :ABOVE: its bottom right is X, Y."
     (setf (hit-x hit) left (hit-y hit) top)
     (emit-box left top w h :title (text-of (prop native :title)) :fill t)
     (place-children backend native (1+ left) (1+ top) (- w 2))
+    (place-floats backend native)
     (values h w)))
 
 (defun alert-buttons (native)
@@ -675,6 +768,7 @@ is X, Y; :ABOVE: its bottom right is X, Y."
          (total (+ (reduce #'+ faces :key #'length) (max 0 (1- (length trays)))))
          (column (max 0 (- (frame-cols *frame*) total)))
          (row (1- (frame-rows *frame*))))
+    (place-hint backend (1- column))
     (loop for tray in trays
           for face in faces
           do (place-node backend tray column row (length face))
@@ -705,9 +799,12 @@ is X, Y; :ABOVE: its bottom right is X, Y."
         (emit-text (max 0 (- cols (length counter))) 0 counter nil cols)))
     (when bar
       (place-node backend bar 0 1 cols))
-    (let ((*layer* :content))
+    (let ((*layer* :content)
+          (top (frame-content-top frame)))
+      (setf (frame-content-height frame) (flow backend children 0 top cols))
+      ;; the content reaches as far down as what floats over it
       (setf (frame-content-height frame)
-            (flow backend children 0 (frame-content-top frame) cols)))
+            (max (frame-content-height frame) (- (place-floats backend window) top))))
     (let ((ranks (scene-ranks (scene backend))))
       ;; the surfaces over the window, the highest rank last: it is drawn on top
       (dolist (child (stable-sort
@@ -717,28 +814,44 @@ is X, Y; :ABOVE: its bottom right is X, Y."
                                      children)
                       #'< :key (lambda (child) (cdr (assoc (native-handle child) ranks)))))
         (let ((*owner* (native-handle child)))
-          (place-node backend child 0 0 cols))))))
+          (place-node backend child 0 0 cols))))
+    (dolist (child children)
+      ;; a context menu: at the cell it was opened at
+      (when (and (eq (kind-of child) :menu) (state child :open))
+        (destructuring-bind (x y) (state child :at '(0 1))
+          (push (list child x y :below) (frame-popups frame)))))))
+
+(defun lay-out (backend)
+  "A new FRAME of the screen of BACKEND."
+  (let* ((scene (scene backend))
+         (window (and (scene-window scene) (native backend (scene-window scene))))
+         (frame (make-frame :cols (b-cols backend) :rows (b-rows backend)
+                            :window window))
+         (*frame* frame)
+         (*layer* :screen)
+         (*owner* nil)
+         (*clips* '())
+         (*drawing* backend))
+    (when window
+      (place-window backend window))
+    (place-trays backend)
+    ;; a popup may open another (a nested menu): until none is left
+    (loop while (frame-popups frame)
+          do (destructuring-bind (menu x y direction) (pop (frame-popups frame))
+               (place-popup backend menu x y direction)))
+    (setf (frame-ops frame) (nreverse (frame-ops frame)))
+    frame))
 
 (defun frame (backend)
   "The laid-out screen of BACKEND as it is now."
   (or (b-frame backend)
-      (let* ((scene (scene backend))
-             (window (and (scene-window scene) (native backend (scene-window scene))))
-             (frame (make-frame :cols (b-cols backend) :rows (b-rows backend)
-                                :window window))
-             (*frame* frame)
-             (*layer* :screen)
-             (*owner* nil)
-             (*drawing* backend))
-        (when window
-          (place-window backend window))
-        (place-trays backend)
-        ;; a popup may open another (a nested menu): until none is left
-        (loop while (frame-popups frame)
-              do (destructuring-bind (menu x y direction) (pop (frame-popups frame))
-                   (place-popup backend menu x y direction)))
-        (setf (frame-ops frame) (nreverse (frame-ops frame))
-              (b-frame backend) frame)
+      (let ((frame (lay-out backend)))
+        (when (b-reveal backend)
+          ;; a pane that moves moves all below it: one at a time
+          (loop repeat 8
+                while (reveal-in-panes backend frame)
+                do (setf frame (lay-out backend))))
+        (setf (b-frame backend) frame)
         (reveal-focus backend frame)
         frame)))
 
@@ -763,20 +876,65 @@ is X, Y; :ABOVE: its bottom right is X, Y."
                    (remove (native-handle window) (b-scrolls backend) :key #'car)))))
   rows)
 
+(defun reveal-hit (backend frame room)
+  "The HIT to bring into view in ROOM rows: the focused node; of a list that is
+open or has more rows the row its cursor is on."
+  (let* ((native (and (b-focus backend) (native backend (b-focus backend))))
+         (hit (and native (gethash (native-handle native) (frame-rects frame))))
+         (row (and hit
+                   (or (> (hit-h hit) room) (listing-p backend native))
+                   (cursor-row backend native))))
+    (cond (row (or (gethash (native-handle row) (frame-rects frame)) hit))
+          ((and hit (> (hit-h hit) room) (eq (kind-of native) :table))
+           (or (find-if (lambda (part)
+                          (and (eql (hit-handle part) (native-handle native))
+                               (equal (hit-tag part)
+                                      (list :row (row-index backend native)))))
+                        (frame-hits frame))
+               hit))
+          (t hit))))
+
+(defun least-move (first height rows)
+  "How far a view of ROWS rows moves so that HEIGHT rows from FIRST are in it."
+  (let ((height (max 1 (min height rows))))
+    (cond ((< first 0) first)
+          ((> (+ first height) rows) (- (+ first height) rows))
+          (t 0))))
+
+(defun move-pane (native delta)
+  "The scroll pane NATIVE shows what is DELTA rows further -> true when it moved."
+  (let* ((limit (or (third (state native :view)) 0))
+         (before (state native :offset 0))
+         (offset (clamp (+ before delta) 0 limit)))
+    (setf (state native :offset) offset)
+    (/= offset before)))
+
+(defun reveal-in-panes (backend frame)
+  "Move the innermost scroll pane around the focus that hides it -> true when one
+moved."
+  (let ((focus (and (b-focus backend) (native backend (b-focus backend)))))
+    (when focus
+      (dolist (pane (ancestors backend focus))
+        (when (and (eq (kind-of pane) :scroll) (state pane :view))
+          (destructuring-bind (top rows limit) (state pane :view)
+            (declare (ignore limit))
+            (let ((hit (reveal-hit backend frame rows)))
+              (when (and hit
+                         (move-pane pane (least-move (- (hit-y hit) top) (hit-h hit) rows)))
+                (return t)))))))))
+
 (defun reveal-focus (backend frame)
   "A focus action moved the focus: scroll it into view by the smallest move."
   (when (b-reveal backend)
     (setf (b-reveal backend) nil)
-    (let ((hit (and (b-focus backend) (gethash (b-focus backend) (frame-rects frame)))))
+    (let* ((rows (frame-content-rows frame))
+           (hit (reveal-hit backend frame rows)))
       (when (and hit (eq (hit-layer hit) :content))
-        (let* ((first (- (hit-y hit) (frame-content-top frame)))
-               (rows (frame-content-rows frame))
-               (height (max 1 (min (hit-h hit) rows)))
-               (scroll (scroll backend frame)))
-          (cond ((< first scroll)
-                 (setf (scroll backend frame) first))
-                ((> (+ first height) (+ scroll rows))
-                 (setf (scroll backend frame) (- (+ first height) rows)))))))))
+        (let ((scroll (scroll backend frame)))
+          (setf (scroll backend frame)
+                (+ scroll
+                   (least-move (- (hit-y hit) (frame-content-top frame) scroll)
+                               (hit-h hit) rows))))))))
 
 ;;; ---- reading the frame ----
 
@@ -798,10 +956,17 @@ is X, Y; :ABOVE: its bottom right is X, Y."
   "The screen rows of HIT that are on screen -> first row, end row (exclusive)."
   (destructuring-bind (x y w h) (hit-rect backend frame hit)
     (declare (ignore x w))
-    (if (eq (hit-layer hit) :content)
-        (values (max y (frame-content-top frame))
-                (min (+ y h) (+ (frame-content-top frame) (frame-content-rows frame))))
-        (values (max y 0) (min (+ y h) (frame-rows frame))))))
+    (let* ((content (eq (hit-layer hit) :content))
+           (top (if content (frame-content-top frame) 0))
+           (first (max y top))
+           (end (min (+ y h) (if content
+                                 (+ top (frame-content-rows frame))
+                                 (frame-rows frame)))))
+      (loop for (clip-top . clip-rows) in (hit-clips hit)
+            for clip-first = (- clip-top (- (hit-y hit) y))
+            do (setf first (max first clip-first)
+                     end (min end (+ clip-first clip-rows))))
+      (values first end))))
 
 (defun hit-at (backend x y)
   "What a press at cell X, Y names: the last placed HIT that holds it and is

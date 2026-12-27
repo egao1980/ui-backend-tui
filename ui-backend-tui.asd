@@ -1,12 +1,12 @@
 (defsystem "ui-backend-tui"
-  :version "0.4.0"
+  :version "0.5.0"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on (;; 0.15.0: UI-TOLD-PROP tells the button labels of an alert marked secret itself
-               (:version "ui-protocol" "0.15.0")
+  :depends-on (;; 0.19.1: the version the wider vocabulary was written and tested on
+               (:version "ui-protocol" "0.19.1")
                ;; the node classes the mapping dispatches on, and KEY-CHORD
-               (:version "canvas-protocol" "0.8.1")
+               (:version "canvas-protocol" "0.17.1")
                ;; the loop, the cell canvas, the input messages; its widgets
                (:version "tui-protocol" "0.4.0")
                "tui-protocol/widgets"
@@ -29,8 +29,11 @@
                (:file "secrets")
                (:file "mirror")
                (:file "judge")
+               (:file "rows")
                (:file "layout")
+               (:file "widgets")
                (:file "intents")
+               (:file "gestures")
                (:file "clock")
                (:file "program"))
   :in-order-to ((test-op (test-op "ui-backend-tui/tests"))))
@@ -56,6 +59,7 @@
                (:file "agent-test")
                (:file "secret-test")
                (:file "read-only-test")
+               (:file "vocabulary-test")
                (:file "loop-test")
                (:file "probe-test"))
   :perform (test-op (o c)

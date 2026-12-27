@@ -82,7 +82,7 @@ the screen, is on the screen."
         (programs-ok 0)
         (commits 0)
         (commits-ok 0)
-        (names (gallery:gallery-names)))
+        (names (append (gallery:gallery-names) '(:vocabulary :selection))))
     (ok (>= (length names) 7) "the gallery has at least the seven programs of ui-protocol 0.4.0")
     (dolist (name names)
          (incf programs)
@@ -124,9 +124,39 @@ the screen, is on the screen."
   ;; nothing in the layout may depend on room: 20 x 6 still draws every program
   (call-with-placeholders
    (lambda ()
-     (dolist (name (gallery:gallery-names))
+     (dolist (name (append (gallery:gallery-names) '(:vocabulary :selection)))
        (let ((run (start (gallery:gallery-program name) :cols 20 :rows 6 :agent-access :act)))
          (dolist (step (gallery:gallery-agent-script name))
            (script-step run step nil))
          (ok (= (length (screen run)) 6) (format nil "~(~A~) on 20 x 6" name))
          (ok (every (lambda (row) (<= (length row) 20)) (screen run))))))))
+
+(deftest every-key-everywhere
+  ;; each key on each node that takes the focus, a press on each cell of a grid
+  (dolist (name '(:vocabulary :selection))
+    (dolist (size '((60 24) (18 7) (2 2)))
+      (destructuring-bind (cols rows) size
+        (let* ((run (start (gallery:gallery-program name) :cols cols :rows rows))
+               (steady t))
+          (flet ((look ()
+                   (unless (and (= (length (screen run)) rows)
+                                (member (uit:ui-tui-focus run)
+                                        (cons nil (uit:ui-tui-focus-order run))
+                                        :test #'equal))
+                     (setf steady nil))))
+            (loop repeat (length (uit:ui-tui-focus-order run))
+                  do (dolist (key '(:arrow-down :arrow-right :end :home :arrow-left :arrow-up
+                                    :page-down :page-up :f8 :escape :escape :enter :escape))
+                       (press run key)
+                       (look))
+                     (press run :space :text " ")
+                     (press run :arrow-down :modifiers '(:shift))
+                     (press run :a :modifiers '(:ctrl))
+                     (press run :tab)
+                     (look))
+            (loop for y from 0 below rows by 2
+                  do (loop for x from 0 below cols by 3
+                           do (dolist (button '(:left :right :left :wheel-down :wheel-up))
+                                (click run x y button))
+                              (look))))
+          (ok steady (format nil "~(~A~) on ~D x ~D" name cols rows)))))))

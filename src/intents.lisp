@@ -81,12 +81,19 @@ target also takes the focus when it is in the focus order (a mouse press)."
 (defmethod handle-message ((message tui:mouse-message) backend run)
   ;; presses only
   (when (eq (tui:mouse-message-action message) :press)
-    (let ((*hit* (hit-at backend (tui:mouse-message-x message)
-                         (tui:mouse-message-y message))))
-      (act backend run
-           (list (list :mouse (tui:mouse-message-button message)
-                       (if *hit* (hit-handle *hit*) 0)))
-           :focus t))))
+    (let* ((*hit* (hit-at backend (tui:mouse-message-x message)
+                          (tui:mouse-message-y message)))
+           (facts (list (list :mouse (tui:mouse-message-button message)
+                              (if *hit* (hit-handle *hit*) 0)))))
+      (cond ((and (member (tui:mouse-message-button message) '(:left :right))
+                  (context-menu-left-p backend))
+             (close-menus backend)
+             (invalidate backend))
+            (t
+             ;; what a press outside closes; the press goes on
+             (dolist (native (dismissed backend facts))
+               (dispatch run native :close))
+             (act backend run facts :focus t))))))
 
 (defmethod handle-message ((message tui:resize-message) backend run)
   (setf (b-cols backend) (max 1 (tui:resize-message-cols message))
@@ -105,10 +112,6 @@ target also takes the focus when it is in the focus order (a mouse press)."
                 (and (tui:focus-message-focused-p message) t)))))
 
 ;;; ---- menus ----
-
-(defun ancestors (backend native)
-  (loop for parent = (parent-native backend native) then (parent-native backend parent)
-        while parent collect parent))
 
 (defun close-menus (backend &key (but '()))
   "Close every open popup but those of BUT."
@@ -203,7 +206,8 @@ target also takes the focus when it is in the focus order (a mouse press)."
     (submit-form backend run native)))
 
 (defmethod perform ((action (eql :check)) backend run native)
-  (let ((checked (not (prop native :checked))))
+  ;; a :MIXED checkbox goes on
+  (let ((checked (not (eq t (prop native :checked)))))
     (take-prop native :checked checked)
     (dispatch run native :change checked)))
 
@@ -229,7 +233,9 @@ reports nothing."
     (if (tui:paste-message-p *message*)
         (tw:text-input-insert (widget native) (tui:paste-message-text *message*))
         (tw:widget-update (widget native) *message*))
-    (report-text run native before)))
+    (if (eq (kind-of native) :combobox)
+        (search-text run native before)
+        (report-text run native before))))
 
 (defmethod perform ((action (eql :newline)) backend run native)
   (declare (ignore backend))
@@ -253,9 +259,6 @@ reports nothing."
   (dispatch run native :cancel))
 
 ;;; ---- options, tabs, tables ----
-
-(defun clamp (value low high)
-  (max low (min high value)))
 
 (defun step-option (run native delta)
   (let* ((keys (mapcar #'option-key (prop native :options)))
@@ -298,14 +301,6 @@ reports nothing."
   (setf (state native name)
         (clamp (+ (state native name 0) delta) 0 (max 0 (1- count)))))
 
-(defmethod perform ((action (eql :row-next)) backend run native)
-  (declare (ignore backend run))
-  (step-cursor native :row 1 (length (prop native :rows))))
-
-(defmethod perform ((action (eql :row-previous)) backend run native)
-  (declare (ignore backend run))
-  (step-cursor native :row -1 (length (prop native :rows))))
-
 (defmethod perform ((action (eql :column-next)) backend run native)
   (declare (ignore backend run))
   (step-cursor native :column 1 (length (prop native :columns))))
@@ -322,9 +317,9 @@ reports nothing."
       (dispatch run native :activate (car row)))))
 
 (defmethod perform ((action (eql :activate)) backend run native)
-  (declare (ignore backend))
-  (activate-row run native
-                (clamp (state native :row 0) 0 (max 0 (1- (length (prop native :rows)))))))
+  (if (row-list-p native)
+      (activate-node backend run native)
+      (activate-row run native (row-index backend native))))
 
 (defmethod perform ((action (eql :sort)) backend run native)
   (declare (ignore backend))
@@ -389,17 +384,24 @@ it is closed."
     nil)
   (:method ((place (eql :tab)) run native key)
     (select-tab run native key))
-  (:method ((place (eql :row)) run native index)
-    (activate-row run native index))
   (:method ((place (eql :button)) run native index)
     (setf (state native :button) index)
     (dismiss run native index)))
 
 (defmethod perform ((action (eql :point)) backend run native)
-  (declare (ignore backend))
   (let ((tag (and *hit* (hit-tag *hit*))))
-    (when (consp tag)
-      (point (first tag) run native (second tag)))))
+    (cond ((member (kind-of native) '(:option :tree-item))
+           (press-row backend run native))
+          ((eq (kind-of native) :combobox)
+           ;; the field: the list opens and closes
+           (unless (equal tag '(:list))
+             (if (state native :list)
+                 (setf (state native :list) nil)
+                 (open-list native))))
+          ((and (eq (kind-of native) :table) (eq (first tag) :row))
+           (press-table-row backend run native (second tag)))
+          ((consp tag)
+           (point (first tag) run native (second tag))))))
 
 ;;; ---- the focus, windows, scrolling, shortcuts ----
 
@@ -450,12 +452,14 @@ it is closed."
       (dispatch run window :close))))
 
 (defun scroll-by (backend direction)
-  "Scroll the content: a key by the content rows less one, the wheel by three."
+  "Scroll a pane or the content: a key by its rows less one, the wheel by three."
   (let* ((frame (frame backend))
-         (rows (if (tui:mouse-message-p *message*)
-                   3
-                   (max 1 (1- (frame-content-rows frame))))))
-    (setf (scroll backend frame) (+ (scroll backend frame) (* direction rows)))))
+         (pane (pane-of backend direction))
+         (rows (if pane (second (state pane :view)) (frame-content-rows frame)))
+         (delta (* direction (if (tui:mouse-message-p *message*) 3 (max 1 (1- rows))))))
+    (if pane
+        (move-pane pane delta)
+        (setf (scroll backend frame) (+ (scroll backend frame) delta)))))
 
 (defmethod perform ((action (eql :scroll-down)) backend run native)
   (declare (ignore run native))
@@ -483,20 +487,28 @@ into a cell that exists.")
     (declare (ignore action backend native payload))
     nil)
   (:method ((action (eql :change)) backend native payload)
-    (declare (ignore backend))
     (when payload
-      (cond ((subtypep (native-class native) 'canvas:checkbox)
-             (take-prop native :checked (first payload)))
-            (t
-             (take-prop native :value (first payload))
-             (when (state native :widget)
-               (show-text native (first payload)))))))
+      (let ((value (first payload)))
+        (take-prop native (reported-prop native :change) value)
+        (cond ((eq (kind-of native) :combobox)
+               (setf (state native :list) nil)
+               (show-choice backend native))
+              ((state native :widget)
+               (show-text native value))))))
   (:method ((action (eql :toggle)) backend native payload)
     (declare (ignore backend))
-    (when payload (take-prop native :open (first payload))))
+    (when payload (take-prop native (reported-prop native :toggle) (first payload))))
   (:method ((action (eql :select)) backend native payload)
     (declare (ignore backend))
-    (when payload (take-prop native :active (first payload))))
+    (when payload
+      (let ((prop (reported-prop native :select)))
+        ;; a table has the cell of its selection only once it has one
+        (if (eq prop :selected)
+            (set-prop native prop (first payload))
+            (take-prop native prop (first payload))))))
+  (:method ((action (eql :search)) backend native payload)
+    (declare (ignore backend))
+    (when payload (take-text native (first payload))))
   (:method ((action (eql :click)) backend native payload)
     (declare (ignore payload))
     (when (some (lambda (ancestor) (state ancestor :open)) (ancestors backend native))

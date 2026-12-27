@@ -36,6 +36,28 @@
          (handler-case (canvas:key-chord shortcut)
            (canvas:canvas-error () nil)))))
 
+(defun sibling-of-key (backend native key)
+  "The sibling of NATIVE with KEY, or NIL."
+  (let ((parent (parent-native backend native)))
+    (and key parent
+         (find-if (lambda (sibling)
+                    (and (not (eq sibling native))
+                         (equal key (ui:ui-handle-key (b-run backend) (native-handle sibling)))))
+                  (child-natives backend parent)))))
+
+(defun mode (native)
+  "The mode of NATIVE that changes what its keys do, or NIL."
+  (case (kind-of native)
+    ((:listbox :tree :table)
+     (and (member (prop native :selection-mode) '(:single :multiple)) :selecting))
+    (:combobox (and (state native :list) :listing))))
+
+(defun dismissal (native)
+  "The :DISMISS of a popover or a dialog, its default filled in."
+  (case (kind-of native)
+    (:popover (prop native :dismiss :any))
+    (:dialog (prop native :dismiss :request))))
+
 (defun mirror-facts (backend window)
   "The facts of the mirror (src/rules.lisp, \"Facts the backend gives\"), but
 the focus and the message."
@@ -43,17 +65,26 @@ the focus and the message."
         (position -1))
     (flet ((fact (&rest fact) (push fact facts)))
       (map-tree (lambda (native)
-                  (let ((handle (native-handle native)))
+                  (let ((handle (native-handle native))
+                        (chord (shortcut-chord native))
+                        (mode (mode native)))
                     (fact :node handle (kind-of native))
                     (fact :child (native-parent native) handle)
                     (fact :position handle (incf position))
                     (when (prop native :enabled t) (fact :enabled handle))
                     (when (prop native :visible t) (fact :visible handle))
                     (when (prop native :read-only) (fact :read-only handle))
-                    (when (prop native :open) (fact :expanded handle))
+                    (when (or (prop native :open) (prop native :expanded))
+                      (fact :expanded handle))
                     (when (state native :open) (fact :open handle))
-                    (let ((chord (shortcut-chord native)))
-                      (when chord (fact :shortcut handle chord)))))
+                    (when chord (fact :shortcut handle chord))
+                    (when mode (fact :mode handle mode))
+                    (case (dismissal native)
+                      (:any (fact :light handle))
+                      (:none (fact :firm handle)))
+                    (when (eq (kind-of native) :popover)
+                      (let ((anchor (sibling-of-key backend native (prop native :anchor))))
+                        (when anchor (fact :anchor handle (native-handle anchor)))))))
                 backend)
       (when window (fact :current (native-handle window)))
       (dolist (entry (b-shortcuts backend))
@@ -120,11 +151,43 @@ the focus and the message."
 (defun set-focus (backend handle &key reveal)
   "HANDLE has the focus. REVEAL: the next layout scrolls it into view."
   (unless (eql handle (b-focus backend))
+    (let ((before (and (b-focus backend) (native backend (b-focus backend)))))
+      ;; the list of a combobox closes when the focus leaves it
+      (when (and before (state before :list))
+        (setf (state before :list) nil
+              (b-scene backend) nil)))
     (setf (b-focus backend) handle
           (b-frame backend) nil))
   (when reveal
     (setf (b-reveal backend) t
           (b-frame backend) nil)))
+
+(defun popover-focus (backend scene focus)
+  "The focus after the popovers that went up and came down since the last
+judgement, FOCUS before: into one that went up, back when it is gone."
+  (let ((up '())
+        (order (scene-order scene)))
+    (map-tree (lambda (native)
+                (when (and (eq (kind-of native) :popover)
+                           (not (gethash (native-handle native) (scene-hidden scene))))
+                  (push native up)))
+              backend)
+    (dolist (entry (b-popovers backend))
+      (unless (or (find (car entry) up :key #'native-handle)
+                  (member focus order))
+        (setf focus (cdr entry))))
+    (setf (b-popovers backend)
+          (loop for native in (nreverse up)
+                for handle = (native-handle native)
+                for first = (find-if (lambda (handle)
+                                       (member native (ancestors backend (native backend handle))))
+                                     order)
+                collect (or (assoc handle (b-popovers backend))
+                            (prog1 (cons handle focus)
+                              (when first
+                                (setf focus first
+                                      (b-reveal backend) t))))))
+    focus))
 
 (defun settle-focus (backend scene)
   "Brief, \"Focus\": the focus stays while it is in the order; a surface that
@@ -143,6 +206,7 @@ what it had when it is on top again."
     (setf (b-focus-memory backend)
           (remove-if-not (lambda (entry) (assoc (car entry) (scene-ranks scene)))
                          memory))
+    (setf focus (popover-focus backend scene focus))
     (unless (member focus (scene-order scene))
       (setf focus (first (scene-order scene))))
     (set-focus backend focus)))
@@ -165,3 +229,11 @@ NIL when the rules have no answer."
         (setf best answer)))
     (and best
          (values (cdr (assoc '?action best)) (cdr (assoc '?handle best))))))
+
+(defun dismissed (backend facts)
+  "The natives that the press whose facts are FACTS closes by being outside."
+  (mapcar (lambda (handle) (native backend handle))
+          (delete-duplicates
+           (mapcar (lambda (answer) (cdr (assoc '?h answer)))
+                   (logic:query (scene-program (scene backend)) '(:dismissed ?h)
+                                :assume facts)))))
