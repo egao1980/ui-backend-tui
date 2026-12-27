@@ -47,6 +47,7 @@
                ;; the in-memory terminal: no test needs a console
                (:version "tui-backend-terminal" "0.1.0")
                (:version "terminal-backend-lisp" "0.2.2")
+               "json-protocol"
                "policy-protocol"
                "bordeaux-threads"
                (:version "rove" "0.15.1")
@@ -56,6 +57,7 @@
   :components ((:file "package")
                (:file "support")
                (:file "rules-test")
+               (:file "chord-test")
                (:file "layout-test")
                (:file "input-test")
                (:file "surface-test")

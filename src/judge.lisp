@@ -30,11 +30,9 @@
         (first windows))))
 
 (defun shortcut-chord (native)
-  "The chord of NATIVE's :SHORTCUT prop as KEY-CHORD writes it, or NIL."
+  "The chord of NATIVE's :SHORTCUT prop, or NIL."
   (let ((shortcut (prop native :shortcut)))
-    (and (stringp shortcut)
-         (handler-case (canvas:key-chord shortcut)
-           (canvas:canvas-error () nil)))))
+    (and (stringp shortcut) (asked-chord shortcut))))
 
 (defun sibling-of-key (backend native key)
   "The sibling of NATIVE with KEY, or NIL."

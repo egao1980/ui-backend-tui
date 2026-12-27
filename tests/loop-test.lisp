@@ -305,6 +305,55 @@ returned, or :TIMEOUT."
       (ok (= (length (terminal-slot terminal 'starts)) 1))
       (ok (= (terminal-slot terminal 'stops) 1) "the terminal is given back"))))
 
+(defun no-view ()
+  "A program whose view signals an error once its model is :BAD."
+  (program (lambda (model)
+             (when (eq model :bad) (error "no view"))
+             (list (ui:window (list (ui:text "hi")) :key "main" :title "T")))
+           :update (lambda (model message) (declare (ignore model)) message)))
+
+(defun host-on-terminal (program terminal act)
+  "RUN-TUI a hosted PROGRAM on TERMINAL on a thread and call ACT with its ui run
+-> what RUN-TUI ended with (the condition it signalled, else :RETURNED) and the run."
+  (let* ((host (uit:make-ui-tui-program program))
+         (result :running)
+         (thread (bt:make-thread
+                  (lambda ()
+                    (setf result (handler-case (progn (tui:run-tui host :backend terminal) :returned)
+                                   (error (c) c))))
+                  :name "a hosted run on a scripted terminal")))
+    (unwind-protect
+         (progn
+           (wait-until (lambda () (uit:ui-tui-program-run host)) +patience+)
+           (funcall act (uit:ui-tui-program-run host))
+           (wait-until (lambda () (not (eq result :running))) +patience+)
+           (values result (uit:ui-tui-program-run host)))
+      (hang-up terminal)
+      (unless (wait-until (lambda () (not (bt:thread-alive-p thread))) 5)
+        (ignore-errors (bt:destroy-thread thread))))))
+
+(deftest a-run-ends-with-its-loop
+  ;; TUI-END: nobody would step the run again
+  (testing "hosted, the input ends"
+    (let ((terminal (make-instance 'script-terminal)))
+      (multiple-value-bind (result run)
+          (host-on-terminal (counter) terminal
+                            (lambda (run) (declare (ignore run)) (hang-up terminal)))
+        (ok (eq :returned result))
+        (ok (eq :done (ui:ui-run-state run)) "as :QUIT does"))))
+  (testing "hosted, an error of the program goes through the loop"
+    (multiple-value-bind (result run)
+        (host-on-terminal (no-view) (make-instance 'script-terminal)
+                          (lambda (run) (ui:ui-send :bad run)))
+      (ok (typep result 'ui:ui-view-error))
+      (ok (not (ui:ui-run-live-p run)))))
+  (testing "under RUN-UI, which ends a failed run itself"
+    (let* ((seen nil)
+           (result (run-on-terminal (no-view) (make-instance 'script-terminal)
+                                    (lambda (run) (setf seen run) (ui:ui-send :bad run)))))
+      (ok (typep (second result) 'ui:ui-view-error))
+      (ok (eq :aborted (ui:ui-run-state seen))))))
+
 (deftest run-ui-uses-the-default-terminal
   (let* ((terminal (make-instance 'script-terminal))
          (result (with-watchdog (+patience+)

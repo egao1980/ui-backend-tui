@@ -59,19 +59,17 @@ clock, or NIL: one tick is armed at a time."
 
 (defun next-command (host)
   "What the loop does next: :QUIT once the run has ended."
-  (let ((backend (host-backend host)))
-    (cond ((ui:ui-run-live-p (host-run host))
-           (arm-tick backend))
-          (t
-           (setf (b-tui backend) nil)
-           :quit))))
+  (if (ui:ui-run-live-p (host-run host))
+      (arm-tick (host-backend host))
+      :quit))
 
 (defmethod tui:tui-init ((host ui-tui-program))
   (let ((backend (host-backend host)))
     (unless (host-run host)
       (let ((run (apply #'ui:make-ui-run (host-program host) backend (host-options host))))
         (ui:ui-run-start run)
-        (setf (host-run host) run)))
+        (setf (host-run host) run
+              (host-own-p host) t)))
     (setf (b-tui backend) tui:*tui*)
     (step-run host)
     (values host (next-command host))))
@@ -108,27 +106,30 @@ clock, or NIL: one tick is armed at a time."
   (setf (host-drawn host) t)
   (draw-screen (host-backend host) canvas))
 
+(defmethod tui:tui-end ((host ui-tui-program) model reason)
+  (declare (ignore model))
+  (let ((run (host-run host)))
+    (setf (b-tui (host-backend host)) nil)
+    ;; the loop ended and the run did not: the input ended (a hang-up), and that
+    ;; ends the run as :QUIT does. After an error RUN-UI ends its run itself.
+    (when (and run (ui:ui-run-live-p run)
+               (or (host-own-p host) (not (eq reason :error))))
+      (ui:ui-stop run)
+      (ui:ui-run-step run))))
+
 ;;; ---- run-ui on a terminal ----
 
 (defmethod ui:backend-run-loop ((backend ui-tui-backend) run)
-  (let ((terminal (or (b-terminal backend) tui:*tui-backend*))
-        (host (make-instance 'ui-tui-program :program (ui:ui-run-program run)
-                                             :backend backend :run run)))
-    (unwind-protect
-         (handler-case
-             (tui:run-tui host :backend terminal
-                               :alt-screen (b-alt-screen backend)
-                               :mouse (b-mouse backend))
-           (tui:tui-backend-error (condition)
-             (error 'ui:ui-backend-error
-                    :message "the terminal is missing or failed"
-                    :backend backend
-                    :operation 'ui:backend-run-loop
-                    :cause condition)))
-      (setf (b-tui backend) nil))
-    ;; the loop ended and the run did not: the input ended (a hang-up), and
-    ;; that ends the run as :QUIT does
-    (when (ui:ui-run-live-p run)
-      (ui:ui-stop run)
-      (ui:ui-run-step run))
-    nil))
+  (handler-case
+      (tui:run-tui (make-instance 'ui-tui-program :program (ui:ui-run-program run)
+                                                  :backend backend :run run)
+                   :backend (or (b-terminal backend) tui:*tui-backend*)
+                   :alt-screen (b-alt-screen backend)
+                   :mouse (b-mouse backend))
+    (tui:tui-backend-error (condition)
+      (error 'ui:ui-backend-error
+             :message "the terminal is missing or failed"
+             :backend backend
+             :operation 'ui:backend-run-loop
+             :cause condition)))
+  nil)

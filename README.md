@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.5.1, implemented**. The whole contract suite passes (330 tests; the gallery
+Status: **0.6.0, implemented**. The whole contract suite passes (365 tests; the gallery
 probes: 9 of 9 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
@@ -58,6 +58,12 @@ and the tests under `tests/`.
   - A program that sets another `:value` leaves the caret at its index (before: the end), and
     the undo steps are gone.
   - A secret field tells an agent neither, and takes no `:select-text`.
+- **Shortcuts above ASCII** (0.6.0). `Ctrl+é`, `Alt+ж` and the other chords of canvas-protocol
+  work in `:shortcut` and in `(:shortcut CHORD MESSAGE)`, and `Mod+s` is `Ctrl+s` in a terminal.
+  `?` and `!` are chords without Shift, as in a browser. What a terminal sends decides: most
+  report Ctrl only with an ASCII letter, and Alt with any character.
+- **A run ends with its loop** (0.6.0). A program hosted with `make-ui-tui-program` ends when
+  the loop does: the input is gone, or an error went through it. Before, only `run-ui` did that.
 - **The wider vocabulary** (0.5.0): see [the table](#the-wider-vocabulary).
 - **A row gives way in order** (0.4.0). In a horizontal `stack` a `text` takes the width of its
   longest line, so a button after it keeps its label. When the row is too narrow the texts and

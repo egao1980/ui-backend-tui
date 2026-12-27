@@ -553,8 +553,7 @@ into a cell that exists.")
   ;; (:shortcut CHORD MESSAGE): the chord as the rules see it, and as given
   (when (and (consp subscription) (eq (first subscription) :shortcut)
              (stringp (second subscription)))
-    (let ((chord (handler-case (canvas:key-chord (second subscription))
-                   (canvas:canvas-error () nil))))
+    (let ((chord (asked-chord (second subscription))))
       (when chord
         (push (cons chord (second subscription)) (b-shortcuts backend))
         (invalidate backend))))
