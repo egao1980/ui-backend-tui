@@ -9,6 +9,7 @@
     (ok (eq (getf capabilities :multiple-windows) t))
     (ok (eq (getf capabilities :tray) t))
     (ok (eq (getf capabilities :capture) :text) "true, and says what a capture is")
+    (ok (eq (getf capabilities :text-selection) t))
     (ok (null (getf capabilities :native-alert)))
     (ok (null (getf capabilities :native-file-dialog)))
     (ok (null (getf capabilities :raw-html)))))
@@ -17,7 +18,7 @@
   (dolist (make (list #'controls #'surfaces (lambda () (surfaces :alert))
                       (lambda () (surfaces :dialog))))
     (let ((run (start (funcall make)))
-          (reference (headless:make-headless-ui (funcall make))))
+          (reference (headless:make-headless-ui (funcall make) :backend (headless-with-caret))))
       (ok (equal (ui:ui-tree-text (ui:ui-tree :run run))
                  (ui:ui-tree-text (ui:ui-tree :run reference)))))))
 

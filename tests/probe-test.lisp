@@ -95,8 +95,7 @@ the screen, is on the screen."
                      (reference (headless:make-headless-ui
                                  (gallery:gallery-program name)
                                  :agent-access :act
-                                 :backend (make-instance 'headless:headless-backend
-                                                         :refuse '(ui:chart ui:drawing-view))))
+                                 :backend (headless-with-caret :refuse '(ui:chart ui:drawing-view))))
                      (all-same t))
                 (flet ((compare (what)
                          (incf commits)

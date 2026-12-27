@@ -153,15 +153,17 @@ thread; anywhere else UI-WRONG-THREAD with OPERATION."
    (options :initarg :options :initform '() :reader host-options)
    (backend :initarg :backend :reader host-backend)
    (run :initarg :run :initform nil :accessor host-run)
+   ;; true when TUI-INIT made the run: then this program ends it, whatever happens
+   (own :initform nil :accessor host-own-p)
    ;; true once TUI-VIEW has drawn: the size the loop starts with is not an event
    (drawn :initform nil :accessor host-drawn))
   (:documentation "A tui-protocol program that hosts one ui run: TUI-INIT makes
 and starts the run on the loop's thread (which becomes its UI thread),
 TUI-UPDATE feeds each key, paste, mouse, focus and resize message to
 UI-TUI-INPUT and then steps the run, and returns :QUIT once the run has ended;
-TUI-VIEW is UI-TUI-DRAW. Make one with MAKE-UI-TUI-PROGRAM and give it to
-TUI-PROTOCOL:RUN-TUI or TUI-BACKEND-TERMINAL:MAKE-HEADLESS-TUI. Its tui model
-is the program itself."))
+TUI-VIEW is UI-TUI-DRAW; TUI-END ends the run when the loop ended first. Make one
+with MAKE-UI-TUI-PROGRAM and give it to TUI-PROTOCOL:RUN-TUI or
+TUI-BACKEND-TERMINAL:MAKE-HEADLESS-TUI. Its tui model is the program itself."))
 
 (defun make-ui-tui-program (program &rest options &key backend &allow-other-keys)
   "A UI-TUI-PROGRAM that hosts PROGRAM (a ui-protocol program).
@@ -262,47 +264,52 @@ file chooser, alert or open menu that takes the keys. NIL with no window."
 
 ;;; ---- Keys and layout as data ----
 
-(defparameter +modifier-words+
-  '((:ctrl . "Ctrl") (:alt . "Alt") (:shift . "Shift") (:super . "Meta") (:meta . "Meta"))
-  "terminal-protocol's modifier keywords as CANVAS-PROTOCOL:KEY-CHORD spells them.")
+(defun us-character (key shifted)
+  "The character KEY types on a US keyboard, as a string, or NIL."
+  (loop for code from 33 below 127
+        for char = (code-char code)
+        when (equal (multiple-value-list (tui:char-key char)) (list key shifted))
+          return (string char)))
 
 (defun key-name (message)
-  "The key of MESSAGE as KEY-CHORD names keys, or NIL (UI-TUI-CHORD's docstring)."
-  (let* ((name (remove #\- (symbol-name (tui:key-message-key message))))
+  "The key of MESSAGE as CANVAS-PROTOCOL:KEY-EVENT-CHORD takes keys, or NIL."
+  (let* ((key (tui:key-message-key message))
+         (name (remove #\- (symbol-name key)))
          (text (tui:key-message-text message)))
     (cond ((find name canvas:+canvas-key-names+ :test #'string-equal))
           ((and (= (length name) 1) (alpha-char-p (char name 0)))
            (string-downcase name))
-          ((and (= (length name) 6) (string= name "DIGIT" :end1 5)
-                (digit-char-p (char name 5)))
-           (subseq name 5))
-          ((and (stringp text) (= (length text) 1))
-           (cond ((string= text "+") "Plus")
-                 ((string= text " ") "Space")
-                 (t text))))))
+          ((and (stringp text) (plusp (length text))) text)
+          ;; a terminal sends no text with Ctrl
+          (t (us-character key (and (member :shift (tui:key-message-modifiers message))
+                                    t))))))
 
 (defun ui-tui-chord (message)
   "The chord of MESSAGE (a TUI-PROTOCOL:KEY-MESSAGE) as CANVAS-PROTOCOL:KEY-CHORD
 writes chords: the modifiers Ctrl, Alt, Shift, Meta in that order, then the
-key, joined with +. The key: a letter key is its lower-case letter, :DIGIT-n
-is n, a key canvas-protocol names is that name (:ENTER \"Enter\", :ARROW-UP
-\"ArrowUp\", :PAGE-DOWN \"PageDown\", :SPACE \"Space\", :F1 to :F12), any other key
-that carries one character of text is that character (\"+\" is \"Plus\").
-terminal-protocol's :SUPER is Meta. NIL for a key with no such name. Pure."
-  (progn
-    (check-type message tui:key-message)
-    (let ((name (key-name message)))
+key, joined with +. The key: a letter key is its lower-case letter, a key
+canvas-protocol names is that name (:ENTER \"Enter\", :ARROW-UP \"ArrowUp\",
+:PAGE-DOWN \"PageDown\", :SPACE \"Space\", :F1 to :F12), any other key is the one
+character of its text in lower case, above ASCII too (\"+\" is \"Plus\"), and with
+no text the character it has on a US keyboard. Shift is left out where the
+character already says it (\"?\") or has no two cases. terminal-protocol's :SUPER
+is Meta. NIL for a key with no such name. Pure."
+  (check-type message tui:key-message)
+  (let ((name (key-name message)))
+    (flet ((held-p (&rest modifiers)
+             (and (intersection modifiers (tui:key-message-modifiers message)) t)))
       (and name
-           ;; KEY-CHORD is the one writer of chords: it orders the modifiers and
-           ;; refuses a key it has no name for
-           (handler-case
-               (canvas:key-chord
-                (format nil "~{~A+~}~A"
-                        (loop for modifier in (tui:key-message-modifiers message)
-                              for word = (cdr (assoc modifier +modifier-words+))
-                              when word collect word)
-                        name))
-             (canvas:canvas-error () nil))))))
+           (let ((chord (canvas:key-event-chord name :ctrl (held-p :ctrl) :alt (held-p :alt)
+                                                     :shift (held-p :shift)
+                                                     :meta (held-p :super :meta))))
+             ;; a chord that KEY-CHORD refuses is one no program can ask for
+             (and chord (canvas:key-chord-p chord)))))))
+
+(defun asked-chord (chord)
+  "The chord that a program asks for with the string CHORD, as UI-TUI-CHORD writes
+the press of it: Mod is Ctrl in a terminal. NIL when it is none."
+  (let ((chord (canvas:key-chord-p chord)))
+    (and chord (canvas:resolve-key-chord chord :other))))
 
 (defun ui-tui-row-problem (width gap naturals minimums &key yields)
   "The optimize-protocol problem that shares WIDTH cells among the children of
