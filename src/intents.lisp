@@ -23,6 +23,8 @@
   "Dispatch EVENT of NATIVE to RUN; when the run takes it, note it for
 UI-TUI-INPUT's result -> true when the run took it."
   (let ((path (key-path (shown-by run) run (native-handle native))))
+    ;; both events of an alert are its answer
+    (ask-anew native)
     (when (tell-event run native event payload)
       (push (list* path event payload) *events*)
       t)))
@@ -58,7 +60,13 @@ target also takes the focus when it is in the focus order (a mouse press)."
   (let ((*events* '())
         (*message* message)
         (*hit* nil))
-    (handle-message message backend run)
+    (typecase message
+      (drawn-message (note-read backend))
+      ;; typed or pressed before the question was on the screen: no answer to it
+      ((or tui:key-message tui:paste-message tui:mouse-message)
+       (unless (unread-question-p backend)
+         (handle-message message backend run)))
+      (t (handle-message message backend run)))
     (nreverse *events*)))
 
 (defmethod handle-message ((message tui:key-message) backend run)
@@ -519,7 +527,13 @@ into a cell that exists.")
   (:method ((action (eql :click)) backend native payload)
     (declare (ignore payload))
     (when (some (lambda (ancestor) (state ancestor :open)) (ancestors backend native))
-      (close-menus backend))))
+      (close-menus backend)))
+  (:method ((action (eql :dismiss)) backend native payload)
+    (declare (ignore backend payload))
+    (ask-anew native))
+  (:method ((action (eql :close)) backend native payload)
+    (declare (ignore backend payload))
+    (ask-anew native)))
 
 (defmethod ui:backend-perform ((backend ui-tui-backend) handle action payload)
   ;; the native state first, then the default method dispatches (:FOCUS: it

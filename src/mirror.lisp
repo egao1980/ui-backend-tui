@@ -208,10 +208,20 @@ mounted). What did not change leaves the text that was typed."
 (defmethod ui:backend-create ((backend ui-tui-backend) handle node props)
   (mount backend handle (class-name (class-of node)) props))
 
+(defun ask-anew (native &optional (prop :text))
+  "An alert NATIVE was answered, or its PROP changed: what it asks from now on is another
+question, also in the same words. It starts at its first button, and in a loop it is
+unread until it is drawn (UNREAD-QUESTION-P)."
+  (when (and (eq (kind-of native) :alert) (member prop '(:text :title :kind :buttons)))
+    (setf (state native :button) 0
+          (state native :read) nil)))
+
 (defmethod ui:backend-set ((backend ui-tui-backend) handle prop value node)
   (declare (ignore node))
   (let ((native (native backend handle)))
     (when native
+      (unless (equal value (prop native prop))
+        (ask-anew native prop))
       (set-prop native prop value)
       (when (state native :widget)
         ;; the widget shows what the props say

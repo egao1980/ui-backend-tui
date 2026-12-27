@@ -704,34 +704,75 @@ is X, Y; :ABOVE: its bottom right is X, Y."
   "The labels of NATIVE's buttons; an alert with none shows OK."
   (or (mapcar #'option-key (prop native :buttons)) (list "OK")))
 
+(defun button-rows (native width)
+  "The buttons of the alert NATIVE in rows of at most WIDTH cells: lists of
+(index face column), the column that of the face. Two cells before a face are the
+place of the mark of the chosen one."
+  (let ((rows '()) (row '()) (column 2))
+    (loop for label in (alert-buttons native)
+          for index from 0
+          for face = (format nil "[ ~A ]" (text-of label))
+          do (when (and row (> (+ column (cells face)) width))
+               (push (nreverse row) rows)
+               (setf row '() column 2))
+             (push (list index face column) row)
+             (incf column (+ (cells face) 3)))
+    (nreverse (cons (nreverse row) rows))))
+
+(defun buttons-width (native)
+  "The cells the buttons of the alert NATIVE take side by side."
+  (destructuring-bind (index face column)
+      (first (last (first (button-rows native most-positive-fixnum))))
+    (declare (ignore index))
+    (+ column (cells face))))
+
+(defun cut-lines (lines count)
+  "LINES, at most COUNT (at least one) of them; the last then says how many are not shown."
+  (let ((count (max 1 count)))
+    (if (<= (length lines) count)
+        lines
+        (append (subseq lines 0 (1- count))
+                (list (format nil "… ~D more line~:P" (- (length lines) (1- count))))))))
+
+(defun told-choice-p (native)
+  "False for a capture, which an agent reads, of a secret NATIVE: what the person is
+about to choose is not told."
+  (not (and *mask-length* (secret-p native))))
+
 (defmethod place ((kind (eql :alert)) backend native x y width)
   (declare (ignore x y width))
   (let* ((cols (frame-cols *frame*))
+         (rows (frame-rows *frame*))
          (text (text-of (prop native :text)))
-         (w (min cols (max 30 (min (+ 4 (cells text)) (- cols 8)))))
-         (lines (wrap text (- w 4)))
-         (h (+ (length lines) 4))
+         (w (min cols (max 30 (min (+ 4 (max (cells text) (buttons-width native)))
+                                   (- cols 8)))))
+         (button-rows (button-rows native (- w 4)))
+         ;; a long text does not push the buttons off the screen
+         (lines (cut-lines (wrap text (- w 4)) (- rows 3 (length button-rows))))
+         (h (+ (length lines) (length button-rows) 3))
          (left (centre w cols))
-         (top (centre h (frame-rows *frame*)))
+         (top (centre h rows))
          (cursor (state native :button 0))
-         (style (node-style backend native :inverse nil))
+         (plain (node-style backend native :focus nil))
+         (chosen (node-style backend native :focus nil :inverse t))
          (hit (gethash (native-handle native) (frame-rects *frame*))))
     (setf (hit-x hit) left (hit-y hit) top)
     (emit-box left top w h
               :title (text-of (or (prop native :title)
                                   (string-capitalize (prop native :kind :info))))
               :fill t)
-    (emit-lines lines (+ left 2) (1+ top) (- w 4) style)
-    (loop with column = (+ left 2)
-          with row = (+ top (length lines) 2)
-          for label in (alert-buttons native)
-          for index from 0
-          for face = (format nil "[ ~A ]" (text-of label))
-          do (emit-text column row face
-                        (node-style backend native :inverse (eql index cursor))
-                        (- (+ left w -1) column))
-             (note-part native (list :button index) column row (cells face) 1)
-             (incf column (+ (cells face) 2)))
+    (emit-lines lines (+ left 2) (1+ top) (- w 4) plain)
+    (loop for buttons in button-rows
+          for row from (+ top (length lines) 2)
+          do (loop for (index face offset) in buttons
+                   for column = (+ left 2 offset)
+                   for chosen-p = (eql index cursor)
+                   ;; Enter presses the chosen one: a mark, for who sees no inverse
+                   do (when (and chosen-p (told-choice-p native))
+                        (emit-text (- column 2) row ">" plain))
+                      (emit-text column row face (if chosen-p chosen plain)
+                                 (max 0 (- (+ left w -1) column)))
+                      (note-part native (list :button index) column row (cells face) 1)))
     (values h w)))
 
 (defmethod place ((kind (eql :file-chooser)) backend native x y width)

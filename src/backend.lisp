@@ -59,6 +59,8 @@ as (* cols +cell-width+) by (* rows +cell-height+).")
    ;; due time of the tick that is armed in it, or NIL
    (tui :initform nil :accessor b-tui)
    (armed :initform nil :accessor b-armed)
+   ;; the alert on top in the frame that the loop drew last (src/judge.lisp)
+   (question :initform nil :accessor b-question)
    ;; caches, cleared together by INVALIDATE: the judgement of the rules on
    ;; the mirror (src/judge.lisp) and the laid-out screen (src/layout.lisp)
    (scene :initform nil :accessor b-scene)
