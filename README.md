@@ -5,8 +5,8 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.4.0, implemented**. The whole contract suite passes (296 tests; the gallery
-probes: 7 of 7 programs equal the headless snapshot after every commit).
+Status: **0.5.0, implemented**. The whole contract suite passes (328 tests; the gallery
+probes: 9 of 9 programs equal the headless snapshot after every commit).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
 and the tests under `tests/`.
@@ -37,13 +37,15 @@ and the tests under `tests/`.
 - Every ui-protocol node that has a terminal form is drawn in cells: windows, dialogs,
   alerts, a file chooser (a path field), menu bar and menus, a tray on the status row,
   stacks, grids, cards, fieldsets, forms, details, tabs, tables, texts, badges, code
-  blocks, key-value lists, buttons, checkboxes, selects and the text fields.
+  blocks, key-value lists, buttons, checkboxes, selects and the text fields, and the wider
+  vocabulary below.
 - `chart`, `drawing-view` and raw HTML have none: `backend-supports-p` says so and
   ui-protocol signals `ui-unsupported-node` with `use-placeholder` and `skip-node`.
 - Keys and mouse become node events through one logic-protocol rule set that is data:
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **The wider vocabulary** (0.5.0): see [the table](#the-wider-vocabulary).
 - **A row gives way in order** (0.4.0). In a horizontal `stack` a `text` takes the width of its
   longest line, so a button after it keeps its label. When the row is too narrow the texts and
   containers shrink first, the buttons and fields last: `ui-tui-row-problem` takes `:yields`.
@@ -65,6 +67,43 @@ and the tests under `tests/`.
     holds the marks. `ui-tui-snapshot` is the program's own view and has the values.
 - The tests need no console on any OS: they run on the in-memory terminal of
   `tui-backend-terminal` and on a scripted terminal.
+
+## The wider vocabulary
+
+Every node, prop and event of slice UN of ui-protocol, since 0.5.0. All of it works from the
+keyboard; a press of the left button does what is natural on each.
+
+| Node | On screen | Keys |
+|------|-----------|------|
+| `heading`, `separator`, `status-bar`, `item-list`, `toolbar` | text, a rule, wrapped rows, `•` or numbers | |
+| `progress` | `███░░░░░░░ 30%`; `…` when the end is unknown | |
+| `image`, `icon` | `▢` and the alt text; the label | |
+| `link` | underlined; the status row shows the address | Enter: `:click`. The backend opens nothing itself |
+| `slider` | `━━━━●───── 5` | arrows one step, Home, End |
+| `switch` | `[on ]`, `[off]` | Space |
+| `radio-group` | `(•) Small` | arrows |
+| `scroll` | a pane of at most half the rows, with a scroll bar | arrows, PageUp, PageDown, Home, End; the wheel; the focus is scrolled into view |
+| `split` | two panes and a divider | arrows move the divider by 5% |
+| `listbox`, `tree` | `✓` before a chosen row, `▸` `▾` before a branch | arrows, Home, End; Space chooses, Enter activates; ArrowRight and ArrowLeft open and close a branch |
+| the same with `:selection-mode :multiple`, and `table` | | also Shift+arrows extend, Ctrl+a takes all |
+| `combobox` | a field with `▾` and an open list of at most 8 rows | type to search, ArrowDown opens, Enter chooses, Escape closes the list |
+| `popover` | a box at its anchor, over the flow | the focus goes in and may leave; Escape closes it |
+
+- `:context-menu`: Shift+F10, F8 or the right button. The menu's `:open` names the node.
+- `:tooltip` of the focused node is on the status row. `:error` (`! Too short`), `:description`
+  and `:busy` (`…`) are lines under the node.
+- `:dismiss` of a dialog or a popover: `:any` also closes on a press outside, `:none` not even
+  on Escape.
+- A `table` with a `:selection-mode` has a column for `✓`; there Space chooses and `s` sorts.
+  Without one Space sorts, as before.
+- Moving past the edge of a windowed list sends `:range` for the rows beyond, and the cursor
+  goes on when they are there. A lazy tree item asks for its children when it is opened.
+- **Drag and drop**: no terminal gesture. `(getf (ui:backend-capabilities backend) :drag-and-drop)`
+  is `NIL`, and an agent can still `:drop`. Offer a context menu or a button for people.
+- Nothing scrolls sideways: content always fits the width.
+- For existing programs: `:error` and `:description` of a field, which were not shown before,
+  now take lines. `backend-supports-p` is true for the classes above, so a placeholder a
+  program chose for them no longer appears.
 
 ## Tests
 

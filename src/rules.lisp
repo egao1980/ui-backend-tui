@@ -88,6 +88,25 @@
 ;;;   :scroll-down :scroll-up :shortcut
 ;;; What each does: the brief, "Keys and mouse".
 
+;;; The wider vocabulary (0.5.0). More facts:
+;;;   (:expanded H)       also a TREE-ITEM that is open
+;;;   (:mode H MODE)      what else the keys of H do now: :selecting, a listbox,
+;;;                       tree or table with a selection; :listing, a combobox
+;;;                       whose list is open
+;;;   (:light H)          a popover or dialog with :DISMISS :ANY
+;;;   (:firm H)           one with :DISMISS :NONE
+;;;   (:anchor P H)       H is the sibling the popover P names as its anchor
+;;; more tables:
+;;;   (:mode-binding KIND MODE CHORD ACTION)  a binding of KIND while in MODE,
+;;;                       in the place of the (:binding KIND CHORD ...) there is
+;;; and more that the backend reads:
+;;;   (:dismissed H)      a left press falls outside H, a light popover or dialog
+;;;                       that is up: it gets :CLOSE before the press goes on. Its
+;;;                       anchor is not outside.
+;;; Rank 22: Escape closes the popover in front (the last in tree order), before
+;;; the binding of the surface and after that of the focused node: the list of a
+;;; combobox in a popover closes first.
+
 (defparameter +rules+
   '(;; ---- tables ----
     (logic:rule (:focus-kind :button))
@@ -102,12 +121,22 @@
     (logic:rule (:focus-kind :tabs))
     (logic:rule (:focus-kind :table))
     (logic:rule (:focus-kind :menu-item))
+    (logic:rule (:focus-kind :link))
+    (logic:rule (:focus-kind :switch))
+    (logic:rule (:focus-kind :slider))
+    (logic:rule (:focus-kind :radio-group))
+    (logic:rule (:focus-kind :listbox))
+    (logic:rule (:focus-kind :tree))
+    (logic:rule (:focus-kind :combobox))
+    (logic:rule (:focus-kind :scroll))
+    (logic:rule (:focus-kind :split))
     (logic:rule (:self-focus-kind :alert))
     (logic:rule (:self-focus-kind :file-chooser))
     (logic:rule (:text-kind :text-input))
     (logic:rule (:text-kind :textarea))
     (logic:rule (:text-kind :number-input))
     (logic:rule (:text-kind :date-input))
+    (logic:rule (:text-kind :combobox))
     (logic:rule (:text-kind :file-chooser))
     (logic:rule (:overlay-kind :dialog 20))
     (logic:rule (:overlay-kind :file-chooser 30))
@@ -140,6 +169,62 @@
     (logic:rule (:binding :table "Space" :sort))
     (logic:rule (:binding :table "PageDown" :page-next))
     (logic:rule (:binding :table "PageUp" :page-previous))
+    (logic:rule (:binding :link "Enter" :click))
+    (logic:rule (:binding :switch "Space" :check))
+    (logic:rule (:binding :slider "ArrowRight" :increase))
+    (logic:rule (:binding :slider "ArrowUp" :increase))
+    (logic:rule (:binding :slider "ArrowLeft" :decrease))
+    (logic:rule (:binding :slider "ArrowDown" :decrease))
+    (logic:rule (:binding :slider "Home" :lowest))
+    (logic:rule (:binding :slider "End" :highest))
+    (logic:rule (:binding :split "ArrowRight" :increase))
+    (logic:rule (:binding :split "ArrowDown" :increase))
+    (logic:rule (:binding :split "ArrowLeft" :decrease))
+    (logic:rule (:binding :split "ArrowUp" :decrease))
+    (logic:rule (:binding :radio-group "ArrowDown" :option-next))
+    (logic:rule (:binding :radio-group "ArrowRight" :option-next))
+    (logic:rule (:binding :radio-group "ArrowUp" :option-previous))
+    (logic:rule (:binding :radio-group "ArrowLeft" :option-previous))
+    (logic:rule (:binding :listbox "ArrowDown" :row-next))
+    (logic:rule (:binding :listbox "ArrowUp" :row-previous))
+    (logic:rule (:binding :listbox "Home" :row-first))
+    (logic:rule (:binding :listbox "End" :row-last))
+    (logic:rule (:binding :listbox "Enter" :activate))
+    (logic:rule (:binding :tree "ArrowDown" :row-next))
+    (logic:rule (:binding :tree "ArrowUp" :row-previous))
+    (logic:rule (:binding :tree "ArrowRight" :expand))
+    (logic:rule (:binding :tree "ArrowLeft" :collapse))
+    (logic:rule (:binding :tree "Home" :row-first))
+    (logic:rule (:binding :tree "End" :row-last))
+    (logic:rule (:binding :tree "Enter" :activate))
+    (logic:rule (:binding :combobox "ArrowDown" :open-list))
+    (logic:rule (:binding :combobox "Alt+ArrowDown" :open-list))
+    (logic:rule (:binding :combobox "Enter" :commit))
+    (logic:rule (:binding :scroll "ArrowDown" :pane-down))
+    (logic:rule (:binding :scroll "ArrowUp" :pane-up))
+    (logic:rule (:binding :scroll "Home" :pane-first))
+    (logic:rule (:binding :scroll "End" :pane-last))
+    ;; (:mode-binding KIND MODE CHORD ACTION): CHORD on the focused node of KIND
+    ;; while it is in MODE; it takes the place of the kind's own binding
+    (logic:rule (:mode-binding :listbox :selecting "Space" :pick))
+    (logic:rule (:mode-binding :listbox :selecting "Shift+ArrowDown" :extend-next))
+    (logic:rule (:mode-binding :listbox :selecting "Shift+ArrowUp" :extend-previous))
+    (logic:rule (:mode-binding :listbox :selecting "Ctrl+a" :pick-all))
+    (logic:rule (:mode-binding :tree :selecting "Space" :pick))
+    (logic:rule (:mode-binding :tree :selecting "Shift+ArrowDown" :extend-next))
+    (logic:rule (:mode-binding :tree :selecting "Shift+ArrowUp" :extend-previous))
+    (logic:rule (:mode-binding :tree :selecting "Ctrl+a" :pick-all))
+    (logic:rule (:mode-binding :table :selecting "Space" :pick))
+    (logic:rule (:mode-binding :table :selecting "Shift+ArrowDown" :extend-next))
+    (logic:rule (:mode-binding :table :selecting "Shift+ArrowUp" :extend-previous))
+    (logic:rule (:mode-binding :table :selecting "Ctrl+a" :pick-all))
+    (logic:rule (:mode-binding :table :selecting "s" :sort))
+    (logic:rule (:mode-binding :combobox :listing "ArrowDown" :row-next))
+    (logic:rule (:mode-binding :combobox :listing "ArrowUp" :row-previous))
+    (logic:rule (:mode-binding :combobox :listing "Enter" :commit))
+    (logic:rule (:mode-binding :combobox :listing "Escape" :close-list))
+    (logic:rule (:replaced ?h ?c)
+                :- (:mode ?h ?m) (:node ?h ?k) (:mode-binding ?k ?m ?c ?a))
     (logic:rule (:binding :alert "ArrowRight" :button-next))
     (logic:rule (:binding :alert "Tab" :button-next))
     (logic:rule (:binding :alert "ArrowLeft" :button-previous))
@@ -154,6 +239,12 @@
     (logic:rule (:changing :newline))
     (logic:rule (:changing :option-next))
     (logic:rule (:changing :option-previous))
+    (logic:rule (:changing :increase))
+    (logic:rule (:changing :decrease))
+    (logic:rule (:changing :lowest))
+    (logic:rule (:changing :highest))
+    (logic:rule (:changing :commit))
+    (logic:rule (:changing :choose-at))
     (logic:rule (:reading-key "ArrowLeft"))
     (logic:rule (:reading-key "ArrowRight"))
     (logic:rule (:reading-key "ArrowUp"))
@@ -189,6 +280,8 @@
     (logic:rule (:global "Ctrl+c" :close-window))
     (logic:rule (:global "PageDown" :scroll-down))
     (logic:rule (:global "PageUp" :scroll-up))
+    (logic:rule (:global "Shift+F10" :context-menu))
+    (logic:rule (:global "F8" :context-menu))
     ;; (:mouse-binding KIND BUTTON ACTION): a press of BUTTON on a node of KIND
     (logic:rule (:mouse-binding :button :left :click))
     (logic:rule (:mouse-binding :submit-button :left :click))
@@ -206,14 +299,27 @@
     (logic:rule (:mouse-binding :date-input :left :focus))
     (logic:rule (:mouse-binding :select-input :left :focus))
     (logic:rule (:mouse-binding :file-chooser :left :focus))
+    (logic:rule (:mouse-binding :link :left :click))
+    (logic:rule (:mouse-binding :switch :left :check))
+    (logic:rule (:mouse-binding :slider :left :choose-at))
+    (logic:rule (:mouse-binding :radio-group :left :choose-at))
+    (logic:rule (:mouse-binding :listbox :left :focus))
+    (logic:rule (:mouse-binding :tree :left :focus))
+    (logic:rule (:mouse-binding :option :left :point))
+    (logic:rule (:mouse-binding :tree-item :left :point))
+    (logic:rule (:mouse-binding :combobox :left :point))
+    (logic:rule (:mouse-binding :scroll :left :focus))
+    (logic:rule (:mouse-binding :split :left :focus))
     (logic:rule (:global-mouse :wheel-up :scroll-up))
     (logic:rule (:global-mouse :wheel-down :scroll-down))
+    (logic:rule (:global-mouse :right :context-menu))
     ;; a global binding that a modal surface stops
     (logic:rule (:intent 50 ?a 0) :- (:key ?c) (:window-global ?c ?a) (not (:modal 1)))
     ;; ---- hidden and off are inherited ----
     (logic:rule (:hidden ?h) :- (:node ?h ?k) (not (:visible ?h)))
     (logic:rule (:hidden ?h) :- (:child ?p ?h) (:hidden ?p))
     (logic:rule (:hidden ?h) :- (:child ?d ?h) (:node ?d :details) (not (:expanded ?d)))
+    (logic:rule (:hidden ?h) :- (:child ?d ?h) (:node ?d :tree-item) (not (:expanded ?d)))
     (logic:rule (:off ?h) :- (:node ?h ?k) (not (:enabled ?h)))
     (logic:rule (:off ?h) :- (:child ?p ?h) (:off ?p))
     ;; ---- surfaces and the one on top ----
@@ -243,8 +349,8 @@
     (logic:rule (:focus-order ?n ?h) :- (:focusable ?h) (:position ?h ?n))
     ;; ---- intents ----
     (logic:rule (:intent 20 ?a ?h)
-     :- (:key ?c) (:focus ?h) (:node ?h ?k) (:binding ?k ?c ?a)
-     (not (:kept ?h ?a)))
+                :- (:key ?c) (:focus ?h) (:node ?h ?k) (:binding ?k ?c ?a)
+                (not (:kept ?h ?a)) (not (:replaced ?h ?c)))
     (logic:rule (:intent 20 :edit ?h)
      :- (:paste 1) (:focus ?h) (:node ?h ?k) (:text-kind ?k) (not (:no-edit ?h)))
     (logic:rule (:intent 20 ?a ?h)
@@ -254,8 +360,28 @@
     (logic:rule (:intent 20 :focus ?h)
      :- (:mouse ?b ?h) (:node ?h ?k) (:mouse-binding ?k ?b ?a) (:kept ?h ?a)
      (not (:hidden ?h)) (not (:off ?h)))
+    (logic:rule (:intent 20 ?a ?h)
+                :- (:key ?c) (:focus ?h) (:mode ?h ?m) (:node ?h ?k)
+                (:mode-binding ?k ?m ?c ?a) (not (:kept ?h ?a)))
     (logic:rule (:intent 25 ?a ?s)
-     :- (:key ?c) (:top ?s) (:node ?s ?k) (:surface-binding ?k ?c ?a))
+                :- (:key ?c) (:top ?s) (:node ?s ?k) (:surface-binding ?k ?c ?a)
+                (not (:held ?s ?a)))
+    (logic:rule (:held ?s :close) :- (:firm ?s))
+    ;; ---- popovers, and what a press outside closes ----
+    (logic:rule (:showing ?h)
+                :- (:top ?s) (:within ?s ?h) (:node ?h :popover) (not (:hidden ?h)))
+    (logic:rule (:showing ?h) :- (:top ?h) (:node ?h :dialog))
+    (logic:rule (:showing ?h) :- (:open ?h))
+    ;; Escape: the popover in front, the last in tree order
+    (logic:rule (:escapable ?h ?n)
+                :- (:showing ?h) (:node ?h :popover) (not (:firm ?h)) (:position ?h ?n))
+    (logic:rule (:escaped ?n) :- (aggregate :max ?n ?x (:escapable ?y ?x)))
+    (logic:rule (:intent 22 :close ?h) :- (:key "Escape") (:escaped ?n) (:escapable ?h ?n))
+    (logic:rule (:holds ?h ?h) :- (:light ?h))
+    (logic:rule (:holds ?h ?a) :- (:light ?h) (:anchor ?h ?a))
+    (logic:rule (:holds ?h ?c) :- (:holds ?h ?p) (:child ?p ?c))
+    (logic:rule (:dismissed ?h)
+                :- (:mouse :left ?m) (:light ?h) (:showing ?h) (not (:holds ?h ?m)))
     (logic:rule (:typing 1) :- (:plain 1) (:focus ?h) (:node ?h ?k) (:text-kind ?k))
     (logic:rule (:in-window ?w ?h) :- (:node ?w :window) (:child ?w ?h))
     (logic:rule (:in-window ?w ?h) :- (:in-window ?w ?p) (:child ?p ?h))

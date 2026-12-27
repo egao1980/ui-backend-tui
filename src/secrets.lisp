@@ -16,8 +16,10 @@
   "The marks a capture has for any secret text.")
 
 (defparameter +captioned-kinds+
-  '(:text-input :number-input :date-input :textarea :select-input :checkbox)
-  "The kinds whose :LABEL stands beside what is typed or chosen.")
+  '(:text-input :number-input :date-input :textarea :select-input :checkbox
+    :switch :slider :radio-group :combobox)
+  "The kinds whose caption (:LABEL, the :LEGEND of a radio group) stands beside
+what is typed or chosen.")
 
 (defvar *drawing* nil
   "The backend whose screen is laid out or drawn: PROP then answers what may be shown.")
@@ -66,6 +68,6 @@ stands for any number of them."
         ;; what an agent is told, the person sees too
         ((not (eq :redacted (ui:ui-told-prop (b-run *drawing*) (native-handle native) name value)))
          value)
-        ((and (not *mask-length*) (eq name :label) (member (kind-of native) +captioned-kinds+))
+        ((and (not *mask-length*) (member name '(:label :legend)) (member (kind-of native) +captioned-kinds+))
          value)
         (t (masked name value))))

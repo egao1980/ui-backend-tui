@@ -38,6 +38,15 @@ a secret one only SHOWN may go to the screen."
   (let ((cell (assoc name (native-props native))))
     (when cell (setf (cdr cell) value))))
 
+(defun set-prop (native name value)
+  "NATIVE's cell NAME takes VALUE; a cell it has not is made."
+  (let ((cell (assoc name (native-props native))))
+    (if cell
+        (setf (cdr cell) value)
+        (setf (native-props native)
+              (append (native-props native) (list (cons name value)))))
+    value))
+
 (defun state (native name &optional default)
   (getf (native-state native) name default))
 
@@ -55,6 +64,11 @@ a secret one only SHOWN may go to the screen."
 
 (defun parent-native (backend native)
   (and (native-parent native) (native backend (native-parent native))))
+
+(defun ancestors (backend native)
+  "The natives above NATIVE, the nearest first."
+  (loop for parent = (parent-native backend native) then (parent-native backend parent)
+        while parent collect parent))
 
 (defun ancestor-of-kind (backend native kind)
   "The nearest ancestor of NATIVE of KIND, or NIL."
@@ -81,6 +95,9 @@ a secret one only SHOWN may go to the screen."
   (setf (b-scene backend) nil
         (b-frame backend) nil))
 
+(defun clamp (value low high)
+  (max low (min high value)))
+
 (defun text-of (value)
   "VALUE as a field shows it: a string; NIL is the empty string."
   (cond ((null value) "")
@@ -91,15 +108,17 @@ a secret one only SHOWN may go to the screen."
 
 (defun widget (native)
   "The TW:TEXT-INPUT that holds the text of NATIVE (a field, a textarea, a
-file chooser), made at its first use from the prop the text starts as."
+file chooser), made at its first use from the prop the text starts as. That
+of a combobox starts empty: SHOW-CHOICE fills it."
   (or (state native :widget)
       (setf (state native :widget)
             (make-instance 'tw:text-input
                            :prompt ""
                            :placeholder (text-of (held native :placeholder))
-                           :value (text-of (held native (if (eq (kind-of native) :file-chooser)
-                                                            :directory
-                                                            :value)))))))
+                           :value (case (kind-of native)
+                                    (:combobox "")
+                                    (:file-chooser (text-of (held native :directory)))
+                                    (t (text-of (held native :value))))))))
 
 (defun widget-text (native)
   (tw:text-input-value (widget native)))
@@ -111,13 +130,66 @@ file chooser), made at its first use from the prop the text starts as."
     (unless (string= text (widget-text native))
       (setf (tw:text-input-value (widget native)) text))))
 
+;;; ---- what the view owns, and the field of a combobox ----
+
+(defun reported-prop (native event)
+  "The prop that EVENT of NATIVE reports, or NIL."
+  (second (assoc event (ui:ui-reported-props (native-class native)))))
+
+(defun start-owned (native)
+  "A view-owned prop (its :INITIAL-P is given) starts at that value -> true when
+NATIVE has one."
+  (let ((owned nil))
+    (loop for (nil prop initial) in (ui:ui-reported-props (native-class native))
+          for cell = (assoc initial (native-props native))
+          when cell
+            do (set-prop native prop (cdr cell))
+               (setf owned t))
+    owned))
+
+(defun restore-owned (backend native)
+  "NATIVE was mounted just now: the display's restoration record, when it has
+its path, wins over the initial value."
+  (let* ((run (b-run backend))
+         (path (and run (key-path backend run (native-handle native)))))
+    (when path
+      (loop for (prop value) on (handler-case (ui:ui-node-state path :run run)
+                                  (ui:ui-not-actionable () '()))
+              by #'cddr
+            unless (eq value :redacted)
+              do (set-prop native prop value)))))
+
+(defun show-choice (backend native)
+  "The field of the combobox NATIVE follows its props: a new :TEXT is shown, else
+a new :VALUE by the label of its option (by the value itself with no such option
+mounted). What did not change leaves the text that was typed."
+  (let* ((value (held native :value))
+         (text (text-of (held native :text)))
+         (last (state native :shown))
+         (option (and value
+                      (find value (child-natives backend native)
+                            :key (lambda (child)
+                                   (ui:ui-handle-key (b-run backend) (native-handle child)))
+                            :test #'equal)))
+         (label (cond ((null value) "")
+                      ;; the option may be filtered away while a person types
+                      ((and last (equal value (second last))) (third last))
+                      (option (text-of (held option :label)))
+                      (t (text-of value))))
+         (new-text (not (equal text (first last)))))
+    (setf (state native :shown) (list text value label))
+    (cond ((and new-text (string/= text "")) (show-text native text))
+          ((or new-text (not (equal value (second last)))) (show-text native label)))))
+
 ;;; ---- the reconciler's ops ----
 
 (defmethod ui:backend-create ((backend ui-tui-backend) handle node props)
-  (let ((class (class-name (class-of node))))
-    (setf (gethash handle (b-natives backend))
-          (make-native handle class (intern (symbol-name class) :keyword)
-                       (copy-alist props))))
+  (let* ((class (class-name (class-of node)))
+         (native (make-native handle class (intern (symbol-name class) :keyword)
+                              (copy-alist props))))
+    (setf (gethash handle (b-natives backend)) native)
+    (when (start-owned native)
+      (push handle (b-fresh backend))))
   (invalidate backend)
   handle)
 
@@ -125,14 +197,10 @@ file chooser), made at its first use from the prop the text starts as."
   (declare (ignore node))
   (let ((native (native backend handle)))
     (when native
-      (let ((cell (assoc prop (native-props native))))
-        (if cell
-            (setf (cdr cell) value)
-            (setf (native-props native)
-                  (append (native-props native) (list (cons prop value))))))
+      (set-prop native prop value)
       (when (state native :widget)
         ;; the widget shows what the props say
-        (when (eq prop :value)
+        (when (and (eq prop :value) (not (eq (kind-of native) :combobox)))
           (show-text native value))
         (when (eq prop :placeholder)
           (setf (tw:text-input-placeholder (widget native)) (text-of value))))
@@ -174,6 +242,14 @@ file chooser), made at its first use from the prop the text starts as."
   nil)
 
 (defmethod ui:backend-commit ((backend ui-tui-backend))
+  ;; what needs the whole tree of the batch: a path in the record, an option
+  (dolist (handle (shiftf (b-fresh backend) '()))
+    (let ((native (native backend handle)))
+      (when native (restore-owned backend native))))
+  (map-tree (lambda (native)
+              (when (eq (kind-of native) :combobox)
+                (show-choice backend native)))
+            backend)
   (invalidate backend)
   nil)
 
@@ -198,7 +274,7 @@ submit sends (the same plist the headless backend builds)."
                              (subtypep class 'canvas:input-component))
                     (let ((key (intern (string-upcase (prop native :name)) :keyword))
                           (value (or (prop native :value) "")))
-                      (if (subtypep class 'canvas:checkbox)
+                      (if (member (native-kind native) '(:checkbox :switch))
                           (when (prop native :checked)
                             (push key fields)
                             (push value fields))
@@ -213,7 +289,10 @@ submit sends (the same plist the headless backend builds)."
   '(:window :text :button :submit-button :checkbox :text-input :number-input
     :date-input :textarea :select-input :details :card :fieldset :form :stack
     :grid :tabs :table :kv-list :badge :code-block :menu-bar :menu :menu-item
-    :menu-separator :dialog :alert :file-chooser :tray)
+    :menu-separator :dialog :alert :file-chooser :tray
+    :heading :separator :progress :image :icon :link :item-list :toolbar
+    :status-bar :scroll :split :slider :switch :radio-group :popover
+    :listbox :option :tree :tree-item :combobox)
   "The kinds with a terminal form (brief: the mapping table).")
 
 (defmethod ui:backend-supports-p ((backend ui-tui-backend) class)
@@ -225,4 +304,6 @@ submit sends (the same plist the headless backend builds)."
          t)))
 
 (defmethod ui:backend-capabilities ((backend ui-tui-backend))
-  (list :multiple-windows t :tray t :capture :text))
+  ;; no gesture of a terminal drags a node: :DROP stays an agent's action
+  (list :multiple-windows t :tray t :capture :text
+        :tooltip t :context-menu t :popover t :drag-and-drop nil))
