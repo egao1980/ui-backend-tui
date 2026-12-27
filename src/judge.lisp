@@ -209,6 +209,44 @@ what it had when it is on top again."
       (setf focus (first (scene-order scene))))
     (set-focus backend focus)))
 
+;;; ---- the question on the screen ----
+;;;
+;;; In a loop a key may have been typed before the alert that takes it was drawn: for
+;;; the question before it, or while the program was busy. A frame that shows an alert
+;;; for the first time sends a message to its own loop. The loop hands over what the
+;;; terminal has sent by then first, so what comes before that message is no answer.
+;;; Without a loop there is no frame to wait for.
+
+(defstruct (drawn-message (:include tui:message))
+  "Sent to the loop by NOTE-DRAWN.")
+
+(defun question (backend)
+  "The alert on top, a NATIVE, or NIL."
+  (let* ((handle (top-surface backend))
+         (native (and handle (native backend handle))))
+    (and native (eq (kind-of native) :alert) native)))
+
+(defun unread-question-p (backend)
+  "True while the person at the terminal cannot have read the alert on top."
+  (let ((question (and (b-tui backend) (question backend))))
+    (and question
+         (not (and (eq question (b-question backend)) (eq (state question :read) t))))))
+
+(defun note-drawn (backend)
+  "The screen of BACKEND was drawn in its loop."
+  (let ((question (question backend)))
+    (unless (and (eq question (b-question backend))
+                 (or (null question) (state question :read)))
+      (setf (b-question backend) question)
+      (when question
+        (setf (state question :read) :drawn)
+        (tui:tui-send (make-drawn-message) (b-tui backend))))))
+
+(defun note-read (backend)
+  (let ((question (b-question backend)))
+    (when (and question (state question :read))
+      (setf (state question :read) t))))
+
 ;;; ---- a message ----
 
 (defun judge (backend facts)

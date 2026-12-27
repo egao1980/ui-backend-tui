@@ -1,5 +1,5 @@
 (defsystem "ui-backend-tui"
-  :version "0.8.0"
+  :version "0.8.1"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -93,7 +93,8 @@
                (:file "loop-test")
                (:file "probe-test")
                (:file "constrained-test")
-               (:file "wire-test"))
+               (:file "wire-test")
+               (:file "approval-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))

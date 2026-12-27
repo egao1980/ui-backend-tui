@@ -5,7 +5,8 @@
                 #:b-run #:b-tui #:b-focus #:b-natives #:b-terminal #:b-alt-screen #:b-mouse
                 #:b-cols #:b-rows #:native #:native-handle #:native-class #:native-props
                 #:native-children #:child-natives #:parent-native #:map-tree #:key-path
-                #:prop #:class-kind #:mount #:set-focus #:invalidate #:take-message #:draw-screen
+                #:prop #:class-kind #:mount #:ask-anew #:set-focus #:invalidate #:take-message #:draw-screen
+                #:note-drawn
                 #:make-wake-message #:wake-message
                 #:shown-by #:node-key #:node-secrecy #:prop-as-told #:restored-state
                 #:tell-event #:tell-fact)
@@ -158,8 +159,10 @@ children in a stack, or its name."
                  (mount backend handle class props))))
     (:set (destructuring-bind (handle prop value) (rest op)
             ;; a secret the run does not tell: what is shown here stays
-            (unless (eq value :redacted)
-              (ui:backend-set backend handle prop value nil))))
+            (if (eq value :redacted)
+                (let ((native (native backend handle)))
+                  (when native (ask-anew native prop)))
+                (ui:backend-set backend handle prop value nil))))
     (:insert (apply #'ui:backend-insert backend (rest op)))
     (:remove (apply #'ui:backend-remove backend (rest op)))
     (:destroy (apply #'ui:backend-destroy backend (rest op)))))
@@ -308,7 +311,8 @@ another channel, with the focus, the caret and the scroll offsets as they were."
 
 (defmethod tui:tui-view ((program ui-tui-view) model canvas)
   (declare (ignore model))
-  (draw-screen (ui-tui-view-backend program) canvas))
+  (draw-screen (ui-tui-view-backend program) canvas)
+  (note-drawn (ui-tui-view-backend program)))
 
 (defmethod tui:tui-end ((program ui-tui-view) model reason)
   (declare (ignore model reason))

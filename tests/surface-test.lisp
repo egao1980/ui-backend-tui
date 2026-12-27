@@ -202,7 +202,7 @@ dialog, an alert or a file chooser; the menu items set it."
                '("Q:        ┌─Confirm────────────────────┐"
                  "          │ Really?                    │"
                  "          │                            │"
-                 "          │ [ Yes ]  [ No ]            │"
+                 "          │ > [ Yes ]   [ No ]         │"
                  "          └────────────────────────────┘")))
     (ok (equal (uit:ui-tui-rect run '("main" "confirm")) '(10 3 30 5))))
   (testing "Enter dismisses with the first button"

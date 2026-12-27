@@ -104,7 +104,8 @@ clock, or NIL: one tick is armed at a time."
 (defmethod tui:tui-view ((host ui-tui-program) model canvas)
   (declare (ignore model))
   (setf (host-drawn host) t)
-  (draw-screen (host-backend host) canvas))
+  (draw-screen (host-backend host) canvas)
+  (note-drawn (host-backend host)))
 
 (defmethod tui:tui-end ((host ui-tui-program) model reason)
   (declare (ignore model))

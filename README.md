@@ -5,7 +5,7 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.8.0, implemented**. The whole contract suite passes (the gallery probes: 9 of 9
+Status: **0.8.1, implemented**. The whole contract suite passes (the gallery probes: 9 of 9
 programs equal the headless snapshot after every commit), and the programs run on real
 consoles of Windows, Linux and macOS: see [Real consoles](#real-consoles).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
@@ -100,6 +100,18 @@ No window opens.
   `(ui-tui-rules)` returns it, `make-ui-tui-backend :rules` replaces or extends it.
 - Agents drive it as any backend: `ui-tree`, `ui-act`, `ui-wait-for`, and `ui-capture`,
   which returns the node's rows of text.
+- **Alerts and approvals** (0.8.1). The button that Enter presses is the only inverse one and has a
+  mark: `> [ Do not run ]   [ Run ]`. Before, every button was drawn as chosen.
+  - The first button is chosen at the start: put the safe answer first. Tab, Shift+Tab and the arrows
+    move the choice.
+  - Another question in the same alert (a new text, title or button list, or the next one after an
+    answer) starts at the first button again. An alert whose text changes while it is read, such as
+    a countdown, therefore loses the choice: show the time elsewhere.
+  - In a loop, keys and presses from before a question was drawn are dropped: they were not meant
+    for it. Without a loop (`ui-tui-input`) every message counts.
+  - Buttons that do not fit side by side go on the next row. A text that is too long for the screen
+    ends with `… 5 more lines`, so the buttons stay in sight.
+  - A capture of a secret alert, for an agent, does not tell the choice.
 - **Layout by constraints** (0.7.0): ui-layout's `constrained` container. It is in a system of
   its own, `ui-backend-tui/layout`; a program without one does not load ui-layout.
 
