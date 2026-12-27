@@ -132,6 +132,31 @@
     (ok (equal (xs run "a" "b" "c") '((0 1 5 1) (6 1 6 1) (13 1 1 1))))
     (ok (equal (second (screen run)) "[ A ] [ BB ] [") "what does not fit is cut")))
 
+;; A text in a row hugs its content, and what can take fewer cells and lose
+;; nothing (a text wraps, a container lays out again) gives way before a button.
+(deftest-parametrize a-text-in-a-horizontal-stack
+    ((title cols nodes keys rects row)
+     ("a text hugs, the button after it is whole" 30
+      (list (ui:text "milk" :key "t") (ui:button "Done" :key "b"))
+      '("t" "b") '((0 1 4 1) (5 1 8 1)) "milk [ Done ]")
+     ("a text of two lines hugs the longer one" 30
+      (list (ui:text (format nil "ab~%abcd") :key "t") (ui:button "B" :key "b"))
+      '("t" "b") '((0 1 4 2) (5 1 5 1)) "ab   [ B ]")
+     ("a text too long for the row wraps, the button keeps its width" 20
+      (list (ui:text "hello big wide world" :key "t") (ui:button "Done" :key "b"))
+      '("t" "b") '((0 1 11 2) (12 1 8 1)) "hello big   [ Done ]")
+     ("a container before a button leaves it its width" 20
+      (list (ui:card (list (ui:text "in" :key "i")) :key "c") (ui:button "B" :key "b"))
+      '("c" "b") '((0 1 14 3) (15 1 5 1)) "┌────────────┐ [ B ]")
+     ("an empty text still has a cell" 20
+      (list (ui:text "" :key "t") (ui:button "B" :key "b"))
+      '("t" "b") '((0 1 1 1) (2 1 5 1)) "  [ B ]"))
+  (testing title
+    (let ((run (start (window-of (ui:stack nodes :key "row" :direction :horizontal))
+                      :cols cols :rows 8)))
+      (ok (equal (apply #'xs run keys) rects))
+      (ok (equal (second (screen run)) row)))))
+
 (deftest-parametrize a-vertical-stack
     ((gap expected)
      (:none '(1 2))
@@ -185,6 +210,20 @@
   (let ((spec (uit:ui-tui-row-problem 10 1 '() '())))
     (ok (null (getf spec :variables)))
     (ok (null (getf spec :constraints)))))
+
+(deftest-parametrize the-row-problem-with-yielding-children
+    ((title width naturals yields expected)
+     ("room for all: nobody gives way" 40 '(10 20) '(t nil) '(0 10 11 20))
+     ("the yielding child gives way before a later one" 20 '(10 15) '(t nil) '(0 4 5 15))
+     ("at one cell the others follow, the last first" 20 '(10 10 15) '(nil t nil) '(0 10 11 1 13 7))
+     ("of two that yield the later first" 30 '(20 20 5) '(t t nil) '(0 20 21 3 25 5)))
+  (testing title
+    (let ((solution (optimize:solve
+                     (apply #'optimize:make-problem
+                            (uit:ui-tui-row-problem width 1 naturals (mapcar (constantly 1) naturals)
+                                                    :yields yields)))))
+      (ok (eq (optimize:solution-status solution) :optimal))
+      (ok (every #'= (mapcar #'cdr (optimize:solution-values solution)) expected)))))
 
 (defun tall ()
   (apply #'window-of

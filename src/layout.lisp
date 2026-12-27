@@ -172,6 +172,22 @@ text for the kinds that hug, the row for the others.")
           (max 1 (min width (length face)))
           width))))
 
+(defgeneric yields-p (kind native)
+  (:documentation "True when NATIVE loses nothing in fewer cells than its natural
+width: a text wraps and a container lays out again; what hugs one row of text
+is cut.")
+  (:method (kind native)
+    (null (face kind native)))
+  (:method ((kind (eql :text-input)) native)
+    (declare (ignore native))
+    nil)
+  (:method ((kind (eql :number-input)) native)
+    (declare (ignore native))
+    nil)
+  (:method ((kind (eql :date-input)) native)
+    (declare (ignore native))
+    nil))
+
 (defun place-node (backend native x y width)
   "Place NATIVE and record its rectangle -> its height (0: it has no place)."
   (cond ((or (hidden-p backend native) (< width 1)) 0)
@@ -236,6 +252,11 @@ text for the kinds that hug, the row for the others.")
   (length lines))
 
 ;;; ---- text and controls ----
+
+(defmethod natural-width ((kind (eql :text)) backend native width)
+  "A text hugs its longest line."
+  (declare (ignore backend))
+  (max 1 (min width (reduce #'max (lines (text-of (prop native :string))) :key #'length))))
 
 (defmethod place ((kind (eql :text)) backend native x y width)
   (emit-lines (wrap (text-of (prop native :string)) width) x y width
@@ -367,7 +388,8 @@ UI-TUI-ROW-PROBLEM; with no solution every child gets one cell."
          (spec (ui-tui-row-problem
                 width gap
                 (mapcar (lambda (native) (natural-width (kind-of native) backend native width)) natives)
-                (mapcar (constantly 1) natives)))
+                (mapcar (constantly 1) natives)
+                :yields (mapcar (lambda (native) (yields-p (kind-of native) native)) natives)))
          (solution (and natives (optimize:solve (apply #'optimize:make-problem spec))))
          (cells (and solution
                      (eq (optimize:solution-status solution) :optimal)

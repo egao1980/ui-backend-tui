@@ -298,17 +298,20 @@ terminal-protocol's :SUPER is Meta. NIL for a key with no such name. Pure."
                         name))
              (canvas:canvas-error () nil))))))
 
-(defun ui-tui-row-problem (width gap naturals minimums)
+(defun ui-tui-row-problem (width gap naturals minimums &key yields)
   "The optimize-protocol problem that shares WIDTH cells among the children of
 a horizontal container, as a plist (:variables V :constraints C) for
 OPTIMIZE-PROTOCOL:MAKE-PROBLEM. NATURALS and MINIMUMS are the children's
 natural and minimum widths, in order; GAP is the cells between neighbours.
+YIELDS: per child, true when it can take fewer cells and lose nothing (a text
+wraps, a container lays out again); missing entries are false.
 Variables, in this order: the left edge and the width of child 0, of child 1,
 and so on (2n symbols of this package). Constraints: required: the first left
 edge is 0; each next left edge is the previous left edge plus its width plus
 GAP; the last right edge is at most WIDTH; each width is at least its minimum.
-At level :STRONG with weight (- n i): the width of child i is its natural
-width, so later children give way first. Pure."
+The width of child i is its natural width at level :STRONG with weight (- n i),
+or at level :MEDIUM with that weight when it yields: so the children that yield
+give way first, and among equals the later one. Pure."
   (let* ((n (length naturals))
          (package (find-package '#:ui-backend-tui))
          (lefts (loop for i below n
@@ -335,4 +338,5 @@ width, so later children give way first. Pure."
                       for i from 0
                       collect `(:constraint ,(intern (format nil "NATURAL-~D" i) package)
                                             (= ,w ,natural)
-                                :strength (:strong ,(- n i)))))))))
+                                :strength (,(if (nth i yields) :medium :strong)
+                                           ,(- n i)))))))))
