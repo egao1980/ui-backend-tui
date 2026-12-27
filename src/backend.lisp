@@ -62,7 +62,8 @@ as (* cols +cell-width+) by (* rows +cell-height+).")
    ;; caches, cleared together by INVALIDATE: the judgement of the rules on
    ;; the mirror (src/judge.lisp) and the laid-out screen (src/layout.lisp)
    (scene :initform nil :accessor b-scene)
-   (frame :initform nil :accessor b-frame))
+   (frame :initform nil :accessor b-frame)
+   (facts :initform '() :accessor b-facts))
   (:documentation "A ui-protocol backend that draws the mounted tree in terminal
 cells through tui-protocol and turns key, paste, mouse and resize messages into
 node events. Make one with MAKE-UI-TUI-BACKEND. Making one opens nothing."))

@@ -195,10 +195,13 @@ as they need."
 (defmethod place ((kind (eql :status-bar)) backend native x y width)
   (place-wrapped backend native x y width 2))
 
-(defun pane-rows ()
-  "The most rows a scroll pane takes: half of the content, so that what is around
-it stays in sight."
-  (max 3 (floor (max 0 (- (frame-rows *frame*) 2)) 2)))
+(defun pane-rows (native top)
+  "The most rows the scroll pane NATIVE shows, TOP rows below its label: what it is
+given, or half of the content, so that what is around it stays in sight."
+  (let ((given (given-rows native)))
+    (if given
+        (- given top)
+        (max 3 (floor (max 0 (- (frame-rows *frame*) 2)) 2)))))
 
 (defmethod place ((kind (eql :scroll)) backend native x y width)
   ;; the rows, and a column with the bar; a cell of width goes to the bar also
@@ -207,7 +210,7 @@ it stays in sight."
          (top (if label (1+ y) y))
          (inner (max 1 (1- width)))
          (content (measure (lambda () (place-children backend native x 0 inner))))
-         (rows (max 1 (min content (pane-rows))))
+         (rows (max 1 (min content (pane-rows native (- top y)))))
          (limit (max 0 (- content rows)))
          (offset (clamp (state native :offset 0) 0 limit)))
     (unless *mask-length*

@@ -1,5 +1,5 @@
 (defsystem "ui-backend-tui"
-  :version "0.6.0"
+  :version "0.7.0"
   :description "Terminal backend for ui-protocol: the node tree drawn in cells through tui-protocol"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -40,12 +40,25 @@
                (:file "program"))
   :in-order-to ((test-op (test-op "ui-backend-tui/tests"))))
 
+;; the CONSTRAINED container of ui-layout; a program without one loads neither
+(defsystem "ui-backend-tui/layout"
+  :description "ui-layout's constrained container in a terminal"
+  :depends-on ("ui-backend-tui"
+               ;; 0.4.0: the version it was tested on
+               (:version "ui-layout" "0.4.0")
+               ;; the report of a layout that cannot hold
+               "log-protocol")
+  :pathname "src"
+  :components ((:file "constrained")))
+
 (defsystem "ui-backend-tui/tests"
   :depends-on ("ui-backend-tui"
                "ui-protocol/headless"
                "ui-protocol/gallery"
                ;; the in-memory terminal: no test needs a console
                (:version "tui-backend-terminal" "0.1.0")
+               "ui-backend-tui/layout"
+               "ui-layout/gallery"
                (:version "terminal-backend-lisp" "0.2.2")
                "json-protocol"
                "policy-protocol"
@@ -67,7 +80,8 @@
                (:file "text-selection-test")
                (:file "vocabulary-test")
                (:file "loop-test")
-               (:file "probe-test"))
+               (:file "probe-test")
+               (:file "constrained-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))

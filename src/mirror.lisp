@@ -192,8 +192,7 @@ mounted). What did not change leaves the text that was typed."
 
 (defmethod ui:backend-create ((backend ui-tui-backend) handle node props)
   (let* ((class (class-name (class-of node)))
-         (native (make-native handle class (intern (symbol-name class) :keyword)
-                              (copy-alist props))))
+         (native (make-native handle class (class-kind class) (copy-alist props))))
     (setf (gethash handle (b-natives backend)) native)
     (when (start-owned native)
       (push handle (b-fresh backend))))
@@ -308,13 +307,25 @@ submit sends (the same plist the headless backend builds)."
     :listbox :option :tree :tree-item :combobox)
   "The kinds with a terminal form (brief: the mapping table).")
 
+(defvar *extra-kinds* '()
+  "((class-name . kind) ...): the classes of other libraries that a system beside
+this one draws.")
+
+(defun class-kind (name)
+  "The kind the class NAME is drawn as, or NIL. A class of another library that is a
+stack, such as ui-layout's CONSTRAINED, is a stack unless a system draws it."
+  (let ((kind (intern (symbol-name name) :keyword)))
+    (cond ((null (find-class name nil)) nil)
+          ((cdr (assoc name *extra-kinds*)))
+          ((and (member (symbol-package name)
+                        (list (find-package '#:ui-protocol) (find-package '#:canvas-protocol)))
+                (member kind +kinds+))
+           kind)
+          ((subtypep name 'ui:stack) :stack))))
+
 (defmethod ui:backend-supports-p ((backend ui-tui-backend) class)
-  (let ((name (if (symbolp class) class (class-name class))))
-    (and (member (symbol-package name)
-                 (list (find-package '#:ui-protocol) (find-package '#:canvas-protocol)))
-         (find-class name nil)
-         (member (intern (symbol-name name) :keyword) +kinds+)
-         t)))
+  (and (class-kind (if (symbolp class) class (class-name class)))
+       t))
 
 (defmethod ui:backend-capabilities ((backend ui-tui-backend))
   ;; no gesture of a terminal drags a node: :DROP stays an agent's action
