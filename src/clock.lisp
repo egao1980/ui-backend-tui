@@ -28,26 +28,33 @@
   (setf (b-timers backend) (remove token (b-timers backend) :key #'third))
   nil)
 
-(defun earliest-timer (backend)
-  "The timer that is due first (ties: scheduling order), or NIL."
+(defun earliest-timer (backend &optional newest)
+  "The timer that is due first (ties: scheduling order), or NIL. NEWEST: of the
+timers up to that token."
   (let ((best nil))
     (dolist (timer (b-timers backend) best)
-      (when (or (null best)
-                (< (first timer) (first best))
-                (and (= (first timer) (first best)) (< (second timer) (second best))))
+      (when (and (or (null newest) (<= (second timer) newest))
+                 (or (null best)
+                     (< (first timer) (first best))
+                     (and (= (first timer) (first best)) (< (second timer) (second best)))))
         (setf best timer)))))
 
-(defun next-timer (backend target)
-  "The earliest timer due by TARGET, removed, or NIL."
-  (let ((timer (earliest-timer backend)))
+(defun next-timer (backend target &optional newest)
+  "The earliest timer due by TARGET, removed, or NIL. NEWEST: only timers up to
+that token."
+  (let ((timer (earliest-timer backend newest)))
     (when (and timer (<= (first timer) target))
       (setf (b-timers backend) (remove timer (b-timers backend)))
       timer)))
 
 (defun run-due-timers (backend)
-  "Run the timers of the real clock that are due now -> true when one ran."
+  "Run the timers of the real clock that are due now -> true when one ran. One
+that is scheduled meanwhile waits for the next call, also when it is due at
+once: a timer that arms itself again does not keep the loop (#3)."
   (unless (virtual-p backend)
-    (loop for timer = (next-timer backend (real-seconds))
+    (loop with now = (real-seconds)
+          with newest = (b-seq backend)
+          for timer = (next-timer backend now newest)
           while timer
           do (funcall (fourth timer))
           count t into ran

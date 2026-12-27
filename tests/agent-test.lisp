@@ -198,6 +198,26 @@ native tree."
       (let ((passed (- (ui:backend-clock backend) before)))
         (ok (<= 0.04 passed 2) "seconds of real time")))))
 
+(deftest a-timer-that-arms-itself-again-at-once
+  ;; on the real clock it is due again at once: one turn runs it once
+  (let* ((backend (uit:make-ui-tui-backend))
+         (run (ui:make-ui-run (counter) backend))
+         (fired 0)
+         (other 0))
+    (ui:ui-run-start run)
+    (ui:ui-run-step run)
+    (labels ((again ()
+               ;; the bound ends the loop this test is about
+               (when (< (incf fired) 1000)
+                 (ui:backend-schedule backend 0 #'again))))
+      (ui:backend-schedule backend 0 #'again)
+      (ui:backend-schedule backend 0 (lambda () (incf other)))
+      (ok (ui:backend-wait backend run 1))
+      (ok (= fired 1))
+      (ok (= other 1) "the other timer that was due ran in the same turn")
+      (ok (ui:backend-wait backend run 1))
+      (ok (= fired 2) "the next turn runs it again"))))
+
 (deftest the-clipboard
   (let ((backend (uit:make-ui-tui-backend)))
     (ok (null (ui:backend-clipboard-read backend)) "empty at first")
