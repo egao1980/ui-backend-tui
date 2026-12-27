@@ -49,6 +49,7 @@ the focus and the message."
                     (fact :position handle (incf position))
                     (when (prop native :enabled t) (fact :enabled handle))
                     (when (prop native :visible t) (fact :visible handle))
+                    (when (prop native :read-only) (fact :read-only handle))
                     (when (prop native :open) (fact :expanded handle))
                     (when (state native :open) (fact :open handle))
                     (let ((chord (shortcut-chord native)))
