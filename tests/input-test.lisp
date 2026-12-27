@@ -1,5 +1,21 @@
 (in-package #:ui-backend-tui/tests)
 
+(deftest typing-before-the-next-frame
+  ;; keys that arrive together are taken with no frame between them
+  (let ((run (start (window-of (ui:text-input "a" :key "a" :on-change :a)
+                               (ui:text-input "b" :key "b" :on-change :b)
+                               (ui:textarea "c" :key "c" :on-change :c)
+                               (ui:combobox "d" '() :key "d" :on-search :d))
+                    :cols 30 :rows 9)))
+    (dolist (key '("b" "c"))
+      (screen run)
+      (press run :tab)
+      (ok (equal (type-text run "x") (list (list (list "main" key) :change "x")))
+          "a field that was drawn without the focus takes the key"))
+    (screen run)
+    (press run :tab)
+    (ok (equal (type-text run "x") '((("main" "d") :search "x"))))))
+
 ;;; Keys, pastes and mouse presses become node events (brief: "Keys and
 ;;; mouse", "Echo", "Shortcuts").
 
