@@ -81,7 +81,7 @@ a secret one only SHOWN may go to the screen."
   (let ((path '()))
     (loop for native = (native backend handle) then (parent-native backend native)
           while (and native (not (eql (native-handle native) 0)))
-          do (push (ui:ui-handle-key run (native-handle native)) path))
+          do (push (node-key run (native-handle native)) path))
     path))
 
 (defun map-tree (function backend &optional (root (native backend 0)))
@@ -125,17 +125,25 @@ of a combobox starts empty: SHOW-CHOICE fills it."
 
 (defun show-text (native value)
   "NATIVE's widget shows VALUE. The value it already shows changes nothing. In
-another text the caret stays at its index, or at the end when it was there or the
-text is too short; the undo steps are gone."
+another text the caret stays between the characters it was between, when the text
+changed on one side of it only; else at its index, or at the end when it was
+there or the text is too short. The undo steps are gone."
   (let ((text (text-of value))
         (widget (widget native))
         (before (widget-text native)))
     (unless (string= text before)
-      (multiple-value-bind (anchor caret) (tw:text-input-selection widget)
-        (setf (tw:text-input-value widget) text)
+      (let* ((length (length text))
+             (grown (- length (length before)))
+             (head (or (mismatch before text) (length before)))
+             (tail (or (mismatch before text :from-end t) 0)))
         (flet ((place (index)
-                 (if (= index (length before)) (length text) (min index (length text)))))
-          (tw:text-input-select widget (place anchor) (place caret)))))))
+                 (cond ((= index (length before)) length)
+                       ((<= index head) (min index length))
+                       ((>= index tail) (max head (+ index grown)))
+                       (t (min index length)))))
+          (multiple-value-bind (anchor caret) (tw:text-input-selection widget)
+            (setf (tw:text-input-value widget) text)
+            (tw:text-input-select widget (place anchor) (place caret))))))))
 
 ;;; ---- what the view owns, and the field of a combobox ----
 
@@ -160,9 +168,7 @@ its path, wins over the initial value."
   (let* ((run (b-run backend))
          (path (and run (key-path backend run (native-handle native)))))
     (when path
-      (loop for (prop value) on (handler-case (ui:ui-node-state path :run run)
-                                  (ui:ui-not-actionable () '()))
-              by #'cddr
+      (loop for (prop value) on (restored-state run native path) by #'cddr
             unless (eq value :redacted)
               do (set-prop native prop value)))))
 
@@ -176,7 +182,7 @@ mounted). What did not change leaves the text that was typed."
          (option (and value
                       (find value (child-natives backend native)
                             :key (lambda (child)
-                                   (ui:ui-handle-key (b-run backend) (native-handle child)))
+                                   (node-key (b-run backend) (native-handle child)))
                             :test #'equal)))
          (label (cond ((null value) "")
                       ;; the option may be filtered away while a person types
@@ -190,14 +196,17 @@ mounted). What did not change leaves the text that was typed."
 
 ;;; ---- the reconciler's ops ----
 
-(defmethod ui:backend-create ((backend ui-tui-backend) handle node props)
-  (let* ((class (class-name (class-of node)))
-         (native (make-native handle class (class-kind class) (copy-alist props))))
+(defun mount (backend handle class props)
+  "The node HANDLE, an instance of CLASS with PROPS as they are told, is mounted."
+  (let ((native (make-native handle class (class-kind class) (copy-alist props))))
     (setf (gethash handle (b-natives backend)) native)
     (when (start-owned native)
       (push handle (b-fresh backend))))
   (invalidate backend)
   handle)
+
+(defmethod ui:backend-create ((backend ui-tui-backend) handle node props)
+  (mount backend handle (class-name (class-of node)) props))
 
 (defmethod ui:backend-set ((backend ui-tui-backend) handle prop value node)
   (declare (ignore node))
@@ -265,7 +274,7 @@ mounted). What did not change leaves the text that was typed."
   "The mirror in the shape of the headless UI-SNAPSHOT."
   (labels ((snap (native)
              (list (native-class native)
-                   (ui:ui-handle-key run (native-handle native))
+                   (node-key run (native-handle native))
                    (copy-alist (native-props native))
                    (mapcar #'snap (child-natives backend native)))))
     (mapcar #'snap (child-natives backend (native backend 0)))))

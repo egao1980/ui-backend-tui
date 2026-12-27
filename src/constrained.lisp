@@ -226,7 +226,7 @@ NATIVE is not the container that fills its window."
   (let* ((box (or (state native :box) (setf (state native :box) (make-box))))
          (constraints (held native :constraints))
          (keyed (loop for child in (child-natives backend native)
-                      collect (cons (ui:ui-handle-key (b-run backend) (native-handle child))
+                      collect (cons (node-key (b-run backend) (native-handle child))
                                     child)))
          (pixels (* width +cell-width+))
          (widths '())

@@ -22,9 +22,8 @@
 (defun dispatch (run native event &rest payload)
   "Dispatch EVENT of NATIVE to RUN; when the run takes it, note it for
 UI-TUI-INPUT's result -> true when the run took it."
-  (let* ((handle (native-handle native))
-         (path (key-path (ui:ui-run-backend run) run handle)))
-    (when (apply #'ui:ui-dispatch run handle event payload)
+  (let ((path (key-path (shown-by run) run (native-handle native))))
+    (when (tell-event run native event payload)
       (push (list* path event payload) *events*)
       t)))
 

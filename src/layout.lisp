@@ -858,9 +858,9 @@ what changed, and that a size is no more."
       (setf (b-facts backend) facts)
       (loop for (name) in before
             unless (assoc name facts :test #'equal)
-              do (ui:ui-set-view-fact run :display name nil))
+              do (tell-fact run name nil))
       (loop for (name . value) in facts
-            do (ui:ui-set-view-fact run :display name value)))))
+            do (tell-fact run name value)))))
 
 (defun frame (backend)
   "The laid-out screen of BACKEND as it is now."

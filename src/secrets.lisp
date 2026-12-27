@@ -29,7 +29,7 @@ what is typed or chosen.")
 
 (defun secret-p (native)
   "Only while a screen is laid out or drawn."
-  (ui:ui-node-secrecy (b-run *drawing*) (native-handle native)))
+  (node-secrecy (b-run *drawing*) (native-handle native)))
 
 (defun marks (text)
   "The marks for TEXT, its lines kept."
@@ -66,7 +66,7 @@ stands for any number of them."
         ((eq name :checked) :hidden)
         ((null value) nil)
         ;; what an agent is told, the person sees too
-        ((not (eq :redacted (ui:ui-told-prop (b-run *drawing*) (native-handle native) name value)))
+        ((not (eq :redacted (prop-as-told (b-run *drawing*) native name value)))
          value)
         ((and (not *mask-length*) (member name '(:label :legend)) (member (kind-of native) +captioned-kinds+))
          value)

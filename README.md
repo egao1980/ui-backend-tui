@@ -5,8 +5,9 @@ A terminal backend for [ui-protocol](https://github.com/egao1980/ui-protocol): t
 backends runs in a terminal, drawn in cells through
 [tui-protocol](https://github.com/egao1980/tui-protocol).
 
-Status: **0.7.0, implemented**. The whole contract suite passes (384 tests; the gallery
-probes: 9 of 9 programs equal the headless snapshot after every commit).
+Status: **0.8.0, implemented**. The whole contract suite passes (the gallery probes: 9 of 9
+programs equal the headless snapshot after every commit), and the programs run on real
+consoles of Windows and Linux: see [Real consoles](#real-consoles).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
 and the tests under `tests/`.
@@ -31,6 +32,60 @@ and the tests under `tests/`.
   (ui:ui-run-step run)
   (ui-backend-tui:ui-tui-screen run))      ; => ("Counter" "Count: 1" "[ Inc ]" ...)
 ```
+
+## Another terminal on the same run
+
+One run, two terminals: another tab, another machine. The first terminal is the display of the
+run; the second is a view of it, over [ui-wire](https://github.com/egao1980/ui-wire). It is in a
+system of its own, `ui-backend-tui/wire` (0.8.0).
+
+```lisp
+;; :depends-on ("ui-backend-tui/wire")
+(let* ((view (ui-wire:make-wire-view :class :text :reports t))
+       (terminal (ui-backend-tui/wire:make-ui-tui-view view channel)))
+  (ui-backend-tui/wire:run-ui-tui-view terminal))      ; => :DETACHED or :AWAY
+```
+
+- `channel` is a channel of ui-wire: `make-memory-channel-pair` in one image, `make-stream-channel`
+  on two streams, or the WebSocket of `ui-wire/ws` between machines. This system opens no
+  listener. Who may attach, by a pairing code or a token, and who may only read (`:view-access`)
+  is decided by the end of the run.
+- Each terminal has its own size, focus, caret, scroll offsets and open menus. Both have the
+  same values: make the run with `:audience-rules (ui:ui-audience-rules :echo :per-view)`, so that
+  what one person types is told to the other.
+- When another person changes the text of the field you are in, your caret stays between the same
+  two characters.
+- A value the run refuses (a view that may only read, say) goes back to what the run has.
+- Ctrl+q leaves; the run goes on. `:leave` names another chord, `NIL` none. The shortcuts a
+  program subscribes to (`ui:shortcut`) belong to the display; those of its menus work in both.
+- `:AWAY`: only the channel is gone. `(setf (ui-tui-view-channel terminal) other-channel)` and
+  `run-ui-tui-view` again go on where it was.
+- **Secrets.** What one person types into a secret field is not sent to the other terminal, not
+  even its length; there the field keeps what it showed.
+- A node class that this image does not know is shown as a stack of its children, or by its name.
+
+**A tree of its own for terminals.** A program may have another tree for a text display: list the
+class in `ui-view-classes` and write a method of `ui-view-as`. `:class :text` above asks for it; for
+the first terminal it is the `:view-class :text` of `run-ui`, `make-ui-run` or `make-ui-tui-program`.
+
+## Real consoles
+
+`ui-backend-tui/consoles` starts a child Lisp on a pseudo terminal, types and clicks into it, reads
+its screen back through a terminal emulator and compares every cell with an in-memory twin.
+No window opens.
+
+| | Checked | Result |
+|---|---|---|
+| Windows 11 (ConPTY), SBCL 2.6.11 | keys, a paste, the mouse, focus, resize, colours, Chinese, Korean, accents, emoji; the gallery programs; the terminal after the end | equal to the twin |
+| Linux x86-64 (WSL2, a pty), SBCL 2.5.2 | the same | equal to the twin |
+| macOS | nothing | never run |
+
+- After a normal end and after an error the terminal is as it was: modes, screen, cursor, code pages.
+  The report of an error that ends the process is on the normal screen, where it can be read
+  (tui-protocol 0.11.0).
+- **A killed process** cannot give the terminal back. Type `reset` on Linux; on Windows close the tab.
+- Backspace takes an emoji of several characters (a skin tone, a family, a flag) apart:
+  [tui-protocol#38](https://github.com/egao1980/tui-protocol/issues/38).
 
 ## What you get
 
@@ -83,13 +138,17 @@ and the tests under `tests/`.
     Ctrl+z takes all of it back.
   - The indices count Lisp characters. The caret of the terminal stands between whole
     grapheme clusters: a place inside one is moved to the nearest boundary, and the tree says so.
-  - A program that sets another `:value` leaves the caret at its index (before: the end), and
-    the undo steps are gone.
+  - A program that sets another `:value` leaves the caret between the same two characters when the
+    text changed on one side of it only (0.8.0), else at its index; the undo steps are gone.
+  - A paste into a field of one line loses its line breaks (0.8.0); a `textarea` keeps them.
   - A secret field tells an agent neither, and takes no `:select-text`.
 - **Shortcuts above ASCII** (0.6.0). `Ctrl+é`, `Alt+ж` and the other chords of canvas-protocol
   work in `:shortcut` and in `(:shortcut CHORD MESSAGE)`, and `Mod+s` is `Ctrl+s` in a terminal.
   `?` and `!` are chords without Shift, as in a browser. What a terminal sends decides: most
-  report Ctrl only with an ASCII letter, and Alt with any character.
+  report Ctrl only with an ASCII letter, and Alt with any character. A terminal that reports the key
+  of Ctrl+é without a text works since 0.8.0.
+- **Wide text** (0.8.0). A Chinese character or an emoji takes two cells, a combining mark none:
+  layout, clipping and `ui-capture` count cells. Before, such a text was cut or drawn over.
 - **A run ends with its loop** (0.6.0). A program hosted with `make-ui-tui-program` ends when
   the loop does: the input is gone, or an error went through it. Before, only `run-ui` did that.
 - **The wider vocabulary** (0.5.0): see [the table](#the-wider-vocabulary).
@@ -112,8 +171,6 @@ and the tests under `tests/`.
     neither the text nor its length nor how many there are.
   - Nothing here copies a field to the clipboard, and a selection made in the terminal itself
     holds the marks. `ui-tui-snapshot` is the program's own view and has the values.
-- The tests need no console on any OS: they run on the in-memory terminal of
-  `tui-backend-terminal` and on a scripted terminal.
 
 ## The wider vocabulary
 
@@ -157,7 +214,9 @@ keyboard; a press of the left button does what is natural on each.
 ## Tests
 
 ```sh
-cl-repo test
+cl-repo test     # both suites: in-memory terminals, then ui-backend-tui/consoles
 ```
+
+The second suite needs SBCL and a pseudo terminal, no console.
 
 MIT.

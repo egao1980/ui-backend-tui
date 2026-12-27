@@ -28,6 +28,7 @@
   :components ((:file "package")
                (:file "rules")
                (:file "backend")
+               (:file "told")
                (:file "secrets")
                (:file "mirror")
                (:file "judge")
@@ -51,6 +52,15 @@
   :pathname "src"
   :components ((:file "constrained")))
 
+(defsystem "ui-backend-tui/wire"
+  :description "Another terminal on one run: a view of ui-wire drawn in a terminal"
+  :depends-on ("ui-backend-tui"
+               ;; 0.10.0: the version it was tested on
+               (:version "ui-wire" "0.10.0")
+               "bordeaux-threads")
+  :pathname "src"
+  :components ((:file "wire")))
+
 (defsystem "ui-backend-tui/tests"
   :depends-on ("ui-backend-tui"
                "ui-protocol/headless"
@@ -58,6 +68,7 @@
                ;; the in-memory terminal: no test needs a console
                (:version "tui-backend-terminal" "0.2.0")
                "ui-backend-tui/layout"
+               "ui-backend-tui/wire"
                "ui-layout/gallery"
                (:version "terminal-backend-lisp" "0.2.2")
                "json-protocol"
@@ -81,7 +92,8 @@
                (:file "vocabulary-test")
                (:file "loop-test")
                (:file "probe-test")
-               (:file "constrained-test"))
+               (:file "constrained-test")
+               (:file "wire-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))
