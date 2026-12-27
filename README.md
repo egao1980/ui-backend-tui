@@ -7,7 +7,7 @@ backends runs in a terminal, drawn in cells through
 
 Status: **0.8.0, implemented**. The whole contract suite passes (the gallery probes: 9 of 9
 programs equal the headless snapshot after every commit), and the programs run on real
-consoles of Windows and Linux: see [Real consoles](#real-consoles).
+consoles of Windows, Linux and macOS: see [Real consoles](#real-consoles).
 The contract is the section "Terminal backend rules (U6)" of the cl-stack brief
 [`docs/capabilities/ui.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md)
 and the tests under `tests/`.
@@ -77,13 +77,13 @@ No window opens.
 | | Checked | Result |
 |---|---|---|
 | Windows 11 (ConPTY), SBCL 2.6.11 | keys, a paste, the mouse, focus, resize, colours, Chinese, Korean, accents, emoji; the gallery programs; the terminal after the end | equal to the twin |
-| Linux x86-64 (WSL2, a pty), SBCL 2.5.2 | the same | equal to the twin |
-| macOS | nothing | never run |
+| Linux (a pty): WSL2 with SBCL 2.5.2; CI on x86-64 and arm64 | the same | equal to the twin |
+| macOS arm64 (a pty), SBCL 2.6.11, in CI | the same | equal to the twin |
 
 - After a normal end and after an error the terminal is as it was: modes, screen, cursor, code pages.
   The report of an error that ends the process is on the normal screen, where it can be read
   (tui-protocol 0.11.0).
-- **A killed process** cannot give the terminal back. Type `reset` on Linux; on Windows close the tab.
+- **A killed process** cannot give the terminal back. Type `reset` on Linux and macOS; on Windows close the tab.
 - Backspace takes an emoji of several characters (a skin tone, a family, a flag) apart:
   [tui-protocol#38](https://github.com/egao1980/tui-protocol/issues/38).
 

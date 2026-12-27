@@ -117,6 +117,11 @@ when the child is gone."
   (values (pty:pty-wait (console-pty console) :timeout *step-timeout*)))
 
 (defun stop-console (console)
+  (unless (console-eof console)
+    ;; on macOS PTY-CLOSE may wait for ever for a child whose output nobody has
+    ;; read (pty-backend-native#9), so end it and read to the end first
+    (ignore-errors (pty:pty-signal (console-pty console) :kill))
+    (ignore-errors (wait-for console (lambda () (console-eof console)) 5)))
   (ignore-errors (pty:pty-close (console-pty console)))
   (dolist (suffix '("" ".victim"))
     (uiop:delete-file-if-exists (concatenate 'string (console-report console) suffix))))
